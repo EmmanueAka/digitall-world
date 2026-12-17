@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {
 	AlignLeft,
 	AlignJustify,
@@ -12,7 +12,9 @@ import {
 	Undo2,
 } from "lucide-react";
 import { Chapter, TrimSize, TRIM_SIZE_OPTIONS } from "./types";
-import { getPageGeometry } from "../../utils/pageDimension";
+import { getPageGeometry } from "@/utils/pageDimension";
+
+import { BOOK_GOOGLE_FONTS, BookFontOption, fetchAllGoogleFonts, loadGoogleFont} from "@/utils/googleFonts";
 
 interface ManuscriptEditorProps {
 	bookTitle: string;
@@ -25,13 +27,6 @@ interface ManuscriptEditorProps {
 	onUpdateChapter: (id: string, updates: Partial<Chapter>) => void;
 }
 
-const FONT_FAMILIES = [
-	{ label: "Georgia Serif", value: "Georgia, Cambria, 'Times New Roman', serif" },
-	{ label: "Garamond Classic", value: "'EB Garamond', Garamond, Georgia, serif" },
-	{ label: "Palatino Book", value: "'Palatino Linotype', 'Book Antiqua', Palatino, serif" },
-	{ label: "Modern Sans", value: "ui-sans-serif, system-ui, -apple-system, sans-serif" },
-	{ label: "Typewriter Mono", value: "ui-monospace, SFMono-Regular, Menlo, monospace" },
-];
 
 function stripHtml(html: string): string {
 	return html
@@ -102,11 +97,13 @@ export default function ManuscriptEditor({
 	const [isJustified, setIsJustified] = useState(true);
 	const [zoom, setZoom] = useState(100);
 	const [fontSize, setFontSize] = useState(15.5);
-	const [fontFamily, setFontFamily] = useState(FONT_FAMILIES[0].value);
 
 	const [undoStack, setUndoStack] = useState<string[]>([]);
 	const [redoStack, setRedoStack] = useState<string[]>([]);
 	const activePageIdxRef = useRef<number>(0);
+
+	const [fontOptions, setFontOptions] = useState<BookFontOption[]>(BOOK_GOOGLE_FONTS)
+	const [selectedFontName, setSelectedFontName] = useState<string>("Lora")
 
 	const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const cardRefs = useRef<(HTMLElement | null)[]>([]);
@@ -140,6 +137,21 @@ export default function ManuscriptEditor({
 			),
 		[chapter.content, printableWidth, page1BodyHeight, nextPagesBodyHeight, fontSize, lineHeightPx]
 	);
+
+	useEffect(() => {
+		loadGoogleFont("Lora")
+		fetchAllGoogleFonts().then((list) => setFontOptions(list));
+	}, []);
+
+	const activeFontObje = useMemo(
+		() => fontOptions.find((f) => f.name === selectedFontName) || fontOptions[0],
+		[fontOptions, selectedFontName]
+	);
+
+	const handleFontChange = (fontName: string) => {
+		loadGoogleFont(fontName);
+		setSelectedFontName(fontName);
+	}
 
 	useLayoutEffect(() => {
 		pages.forEach((pageHtml, idx) => {
@@ -270,16 +282,26 @@ export default function ManuscriptEditor({
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
 					<select
-						value={fontFamily}
-						onChange={(e) => setFontFamily(e.target.value)}
+						value={selectedFontName}
+						onChange={(e) => handleFontChange(e.target.value)}
 						aria-label="Font Family"
 						className="text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
 					>
-						{FONT_FAMILIES.map((f) => (
-							<option key={f.label} value={f.value}>
-								{f.label}
-							</option>
-						))}
+						{(["Book Serif", "Modern Sans", "Classic Display", "Monospace"] as const).map(
+							(category) => {
+								const group = fontOptions.filter((f) => f.category === category);
+								if(group.length === 0) return null;
+								return (
+									<optgroup key={category} label={category}>
+										{group.map((f) => (
+											<option key={f.name} value={f.name}>
+												{f.name}
+											</option>
+										))}
+									</optgroup>
+								)
+							}
+						)}
 					</select>
 
 					<div className="flex items-center border border-slate-200 rounded bg-slate-50">
@@ -497,7 +519,7 @@ export default function ManuscriptEditor({
 											height: `${bodyHeight}px`,
 											fontSize: `${fontSize}px`,
 											lineHeight: `${lineHeightPx}px`,
-											fontFamily,
+											fontFamily: activeFontObje.cssFamily,
 										}}
 										data-placeholder={
 											isFirstPage
