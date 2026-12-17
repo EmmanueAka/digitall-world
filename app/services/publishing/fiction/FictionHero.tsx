@@ -1,4 +1,6 @@
 import React from 'react'
+import {router} from "next/client";
+import Link from "next/link";
 
 const FictionHero = () => {
 	return (
@@ -21,7 +23,7 @@ const FictionHero = () => {
 							<button className='px-4 py-2 shimmer-btn text-white bg-on-secondary-container cursor-pointer'>
 								Get a Publishing Quote
 							</button>
-							<button className='bg-white border border-on-secondary-container/40 px-4 py-2 cursor-pointer'>Start a Project</button>
+							<Link href='/editor/new' className='bg-white border border-on-secondary-container/40 px-4 py-2 cursor-pointer'>Start a Project</Link>
 						</div>
 					</div>
 

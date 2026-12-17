@@ -1,10 +1,11 @@
 import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
-import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import { config } from "@fortawesome/fontawesome-svg-core";
+import ConditionalHeader from "@/components/ConditionalHeader";
+import ConditionalFooter from "@/components/ConditionalFooter";
 
 
 config.autoAddCss = false;
@@ -36,10 +37,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
     </head>
       <body className="bg-[#e6eff8] min-h-screen overflow-x-hidden text-black">
-      <Header/>
+      <ConditionalHeader/>
       <div className='relative z-10 bg-[#e6eff8]  flex flex-col'>
         {children}
-      <Footer />
+      <ConditionalFooter />
       </div>
       </body>
     </html>
