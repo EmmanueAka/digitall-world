@@ -78,6 +78,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				<section className="flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-100/80">
 					{studio.workspaceMode === "edit" && (
 						<ManuscriptEditor
+							key={studio.activeChapter.id}
 							bookTitle={studio.bookTitle}
 							chapter={studio.activeChapter}
 							trimSize={studio.trimSize}
