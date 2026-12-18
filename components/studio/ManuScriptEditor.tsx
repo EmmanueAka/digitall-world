@@ -75,6 +75,11 @@ function estimateLineUsage(
 	const imageCount = (html.match(/<img\b[^>]*>/gi) || []).length;
 	const imageLineCost = imageCount * Math.ceil(240 / lineHeightPx);
 
+	const blockTagsCount = (
+		html.match(/<\/(?:p|h[1-6]|li|div|blockquote)>|<br\s*\/?>/gi) || []
+	).length;
+	const blockSpacingCost = Math.ceil(blockTagsCount * 0.45);
+
 	const plain = stripHtml(html);
 	const paragraphs = plain.split("\n");
 	const textLines = paragraphs.reduce(
@@ -82,7 +87,7 @@ function estimateLineUsage(
 		0
 	);
 
-	return textLines + imageLineCost;
+	return textLines + imageLineCost + blockSpacingCost;
 }
 
 
@@ -92,7 +97,7 @@ function paginateRichContent(
 	if (!plain.trim() && !htmlContent.includes("<")) return [htmlContent || ""];
 
 
-	const avgCharWidth = fontSizePx * 0.48;
+	const avgCharWidth = fontSizePx * 0.54;
 	const charsPerLine = Math.max(20, Math.floor(contentWidthPx / avgCharWidth));
 	const maxLinesPage1 = Math.max(3, Math.floor(firstPageContentHeight / lineHeightPx));
 	const maxLinesOther = Math.max(5, Math.floor(otherPageContentHeight / lineHeightPx));
@@ -177,8 +182,8 @@ export default function ManuscriptEditor({
 
 	const pageGeo = useMemo(() => getPageGeometry(trimSize), [trimSize]);
 	const printableWidth = pageGeo.widthPx - pageGeo.marginX * 2;
-	const headerFooterReserve = 76;
-	const titleBlockReserve = 72;
+	const headerFooterReserve = 82;
+	const titleBlockReserve = 88;
 
 	const computedLineHeight = Math.round(BASE_FONT_SIZE * lineSpacing);
 

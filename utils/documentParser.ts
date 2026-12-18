@@ -14,19 +14,183 @@ export interface HeadingNode {
 	chapterId?: string;
 }
 
+interface ExtractedImageAsset {
+	mediaId: string;
+	objectUrl: string;
+}
+
+const CHAPTER_PATTERN =
+	/^(?:#{1,2}\s*)?(?:chapter|ch\.|part|section|module|unit|lesson)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*[:\-–—.]\s*.*)?$/i;
+
+
+/**
+ * Checks whether a block element is a standalone bold line (e.g., <p><strong>Subheading</strong></p>)
+ * rather than a full paragraph that merely starts with a bold word.
+ */
+function isStandaloneBoldBlock(el: Element): boolean {
+	const fullText = (el.textContent || "").replace(/\s+/g, " ").trim();
+	if (!fullText || fullText.length > 110) return false;
+
+	// Avoid treating normal sentences ending in a period as headings
+	if (/[.!?]$/.test(fullText) && !CHAPTER_PATTERN.test(fullText)) {
+		return false;
+	}
+
+	const boldNodes = Array.from(el.querySelectorAll("strong, b"));
+	if (boldNodes.length === 0) return false;
+
+	const boldText = boldNodes
+		.map((b) => (b.textContent || "").replace(/\s+/g, " ").trim())
+		.join(" ")
+		.trim();
+
+	// At least 85% of the block's text must be bold
+	return boldText.length >= fullText.length * 0.85;
+}
+
+/**
+ * Scans HTML for:
+ * - Level 1: Explicit "Chapter X" / "Part X" lines or <h1>
+ * - Level 2: Semantic <h2> or standalone bold lines (<p><strong>...</strong></p>)
+ * - Level 3: Semantic <h3> / <h4>
+ */
+
+async function extractPdfPageImages(
+	page: any,
+	pageTextLength: number
+): Promise<ExtractedImageAsset[]> {
+	if (typeof document === "undefined") return [];
+
+	const operatorList = await page.getOperatorList();
+	const OPS = (pdfjsLib as any).OPS;
+	const imageAssets: ExtractedImageAsset[] = [];
+	const seenNames = new Set<string>();
+	let hasVectorDrawings = false;
+
+	for (let i = 0; i < operatorList.fnArray.length; i++) {
+		const fn = operatorList.fnArray[i];
+		const args = operatorList.argsArray[i];
+
+		if (fn === OPS.constructPath) {
+			hasVectorDrawings = true;
+		}
+
+		let imgObj: any = null;
+
+		if (fn === OPS.paintImageXObject && args?.[0]) {
+			const imgName = args[0];
+			if (seenNames.has(imgName)) continue;
+			seenNames.add(imgName);
+
+			try {
+				imgObj = await new Promise((resolve) => {
+					page.objs.get(imgName, (obj: any) => resolve(obj));
+				});
+			} catch {
+				imgObj = null;
+			}
+		} else if (fn === OPS.paintInlineImageXObject && args?.[0]) {
+			imgObj = args[0];
+		}
+
+		if (!imgObj || !imgObj.width || !imgObj.height) continue;
+		if (imgObj.width < 40 || imgObj.height < 40) continue;
+
+		const canvas = document.createElement("canvas");
+		canvas.width = imgObj.width;
+		canvas.height = imgObj.height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) continue;
+
+		let drewImage = false;
+
+		if (imgObj.bitmap) {
+			ctx.drawImage(imgObj.bitmap, 0, 0);
+			drewImage = true;
+		} else if (imgObj.data) {
+			const imgData = ctx.createImageData(imgObj.width, imgObj.height);
+			const src = imgObj.data;
+			const dst = imgData.data;
+
+			if (src.length === imgObj.width * imgObj.height * 4) {
+				dst.set(src);
+				ctx.putImageData(imgData, 0, 0);
+				drewImage = true;
+			} else if (src.length === imgObj.width * imgObj.height * 3) {
+				for (let s = 0, d = 0; s < src.length; s += 3, d += 4) {
+					dst[d] = src[s];
+					dst[d + 1] = src[s + 1];
+					dst[d + 2] = src[s + 2];
+					dst[d + 3] = 255;
+				}
+				ctx.putImageData(imgData, 0, 0);
+				drewImage = true;
+			}
+		}
+
+		if (drewImage) {
+			const asset = await storeMediaAsset(canvas);
+			imageAssets.push(asset);
+		}
+	}
+
+	if (imageAssets.length === 0 && hasVectorDrawings && pageTextLength < 60) {
+		try {
+			const viewport = page.getViewport({ scale: 1.4 });
+			const canvas = document.createElement("canvas");
+			canvas.width = viewport.width;
+			canvas.height = viewport.height;
+			const ctx = canvas.getContext("2d");
+			if (ctx) {
+				await page.render({ canvasContext: ctx, viewport }).promise;
+				const asset = await storeMediaAsset(canvas);
+				imageAssets.push(asset);
+			}
+		} catch {
+			// Ignore canvas render fallback errors
+		}
+	}
+
+	return imageAssets;
+}
+
 export function extractHeadingsFromHtml(html: string): HeadingNode[] {
 	if (typeof DOMParser === "undefined") return [];
 	const doc = new DOMParser().parseFromString(html, "text/html");
-	const nodes = Array.from(doc.querySelectorAll("h1, h2, h3"));
+	const blocks = Array.from(doc.body.querySelectorAll("h1, h2, h3, h4, p, div"));
+	const headings: HeadingNode[] = [];
+	const seen = new Set<string>();
 
-	return nodes
-		.map((el) => {
-			const tag = el.tagName.toLowerCase();
-			const level = (tag === "h1" ? 1 : tag === "h2" ? 2 : 3) as 1 | 2 | 3;
-			const title = (el.textContent || "").replace(/\s+/g, " ").trim();
-			return { level, title };
-		})
-		.filter((item) => item.title.length > 0);
+	for (const el of blocks) {
+		// Skip container <div>s that hold child paragraphs
+		if (el.tagName === "DIV" && el.querySelector("p, div, h1, h2, h3")) {
+			continue;
+		}
+
+		const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+		if (!text || text.length > 120) continue;
+
+		const tag = el.tagName.toLowerCase();
+		let level: 1 | 2 | 3 | null = null;
+
+		if (tag === "h1" || CHAPTER_PATTERN.test(text)) {
+			level = 1;
+		} else if (tag === "h2" || isStandaloneBoldBlock(el)) {
+			level = 2;
+		} else if (tag === "h3" || tag === "h4") {
+			level = 3;
+		}
+
+		if (level) {
+			const dedupeKey = `${level}:${text.toLowerCase()}`;
+			if (!seen.has(dedupeKey)) {
+				seen.add(dedupeKey);
+				headings.push({ level, title: text });
+			}
+		}
+	}
+
+	return headings;
 }
 
 export async function parseManuscriptFile(file: File): Promise<string> {
@@ -73,44 +237,54 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 			const textContent = await page.getTextContent();
 			const items = textContent.items as Array<{
 				str: string;
-				transform: number[];
+				fontName?: string;
 				hasEOL?: boolean;
 			}>;
 
-			// Detect median font height on the page to classify H1 / H2 / body paragraphs
-			const heights = items
-				.map((it) => Math.abs(it.transform?.[3] || 0))
-				.filter((h) => h > 4)
-				.sort((a, b) => a - b);
-			const bodyHeight = heights[Math.floor(heights.length * 0.5)] || 11;
-
 			let pageHtml = "";
 			let currentLine = "";
-			let currentLineMaxHeight = 0;
+			let lineBoldChars = 0;
+			let lineTotalChars = 0;
 
 			for (const item of items) {
-				const h = Math.abs(item.transform?.[3] || bodyHeight);
-				currentLine += item.str + (item.hasEOL ? "" : " ");
-				currentLineMaxHeight = Math.max(currentLineMaxHeight, h);
+				const str = item.str || "";
+				const isBoldFont = /bold|black|heavy/i.test(item.fontName || "");
+				currentLine += str + (item.hasEOL ? "" : " ");
+				lineTotalChars += str.trim().length;
+				if (isBoldFont) lineBoldChars += str.trim().length;
 
 				if (item.hasEOL) {
 					const clean = currentLine.replace(/\s+/g, " ").trim();
 					if (clean) {
-						if (currentLineMaxHeight >= bodyHeight * 1.45 && clean.length < 120) {
-							pageHtml += `<h1>${clean}</h1>`;
-						} else if (currentLineMaxHeight >= bodyHeight * 1.2 && clean.length < 120) {
-							pageHtml += `<h2>${clean}</h2>`;
-						} else {
-							pageHtml += `<p>${clean}</p>`;
-						}
+						const isMostlyBold =
+							lineTotalChars > 0 && lineBoldChars / lineTotalChars >= 0.85;
+						pageHtml += isMostlyBold
+							? `<p><strong>${clean}</strong></p>`
+							: `<p>${clean}</p>`;
 					}
 					currentLine = "";
-					currentLineMaxHeight = 0;
+					lineBoldChars = 0;
+					lineTotalChars = 0;
 				}
 			}
-			if (currentLine.trim()) pageHtml += `<p>${currentLine.trim()}</p>`;
-			if (pageHtml) pages.push(pageHtml);
+
+			if (currentLine.trim()) {
+				pageHtml += `<p>${currentLine.trim()}</p>`;
+			}
+
+			const images = await extractPdfPageImages(page, pageHtml.replace(/<[^>]+>/g, "").length);
+			const imagesHtml = images
+				.map(
+					({ mediaId, objectUrl }, idx) =>
+						`<figure style="margin: 12px 0; text-align: center;"><img data-media-id="${mediaId}" src="${objectUrl}" alt="PDF Page ${i} Diagram ${idx + 1}" style="max-width: 100%; max-height: 220px; height: auto; border-radius: 4px; display: inline-block;" /></figure>`
+				)
+				.join("");
+
+			if (pageHtml || imagesHtml) {
+				pages.push(pageHtml + imagesHtml);
+			}
 		}
+
 		return pages.join("").trim();
 	}
 
@@ -139,10 +313,10 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 }
 
 export function splitIntoChapters(rawHtml: string, fallbackTitle: string): Chapter[] {
-	// Split on <h1> tags first, or explicit "Chapter / Part" headings
-	const h1Regex =
-		/(?:<h1[^>]*>[\s\S]*?<\/h1>|(?:<h2[^>]*>|<p[^>]*>|^)\s*(?:#{1,2}\s*)?(?:chapter|ch\.|part)\s+(?:\d+|[ivxlcdm]+)(?:\s*[:\-–—.]\s*[^<\r\n]*)?(?:<\/h2>|<\/p>|$))/gim;
-	const matches = Array.from(rawHtml.matchAll(h1Regex));
+	const chapterTagRegex =
+		/(?:<h[1-2][^>]*>|<p[^>]*>|^)\s*(?:<strong>|<b>)?\s*(?:#{1,2}\s*)?(?:chapter|ch\.|part|section)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*[:\-–—.]\s*[^<\r\n]*)?\s*(?:<\/strong>|<\/b>)?\s*(?:<\/h[1-2]>|<\/p>|$)/gim;
+
+	const matches = Array.from(rawHtml.matchAll(chapterTagRegex));
 
 	if (matches.length < 2) {
 		return [
@@ -198,3 +372,4 @@ export function splitIntoChapters(rawHtml: string, fallbackTitle: string): Chapt
 
 	return chapters;
 }
+
