@@ -8,119 +8,43 @@ if (typeof window !== "undefined") {
 	pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 }
 
-interface ExtractedImageAsset {
-	mediaId: string;
-	objectUrl: string;
+export interface HeadingNode {
+	level: 1 | 2 | 3;
+	title: string;
+	chapterId?: string;
 }
 
-async function extractPdfPageImages(
-	page: any,
-	pageTextLength: number
-): Promise<ExtractedImageAsset[]> {
-	if (typeof document === "undefined") return [];
+export function extractHeadingsFromHtml(html: string): HeadingNode[] {
+	if (typeof DOMParser === "undefined") return [];
+	const doc = new DOMParser().parseFromString(html, "text/html");
+	const nodes = Array.from(doc.querySelectorAll("h1, h2, h3"));
 
-	const operatorList = await page.getOperatorList();
-	const OPS = (pdfjsLib as any).OPS;
-	const imageAssets: ExtractedImageAsset[] = [];
-	const seenNames = new Set<string>();
-	let hasVectorDrawings = false;
-
-	for (let i = 0; i < operatorList.fnArray.length; i++) {
-		const fn = operatorList.fnArray[i];
-		const args = operatorList.argsArray[i];
-
-		if (fn === OPS.constructPath) {
-			hasVectorDrawings = true;
-		}
-
-		let imgObj: any = null;
-
-		if (fn === OPS.paintImageXObject && args?.[0]) {
-			const imgName = args[0];
-			if (seenNames.has(imgName)) continue;
-			seenNames.add(imgName);
-
-			try {
-				imgObj = await new Promise((resolve) => {
-					page.objs.get(imgName, (obj: any) => resolve(obj));
-				});
-			} catch {
-				imgObj = null;
-			}
-		} else if (fn === OPS.paintInlineImageXObject && args?.[0]) {
-			imgObj = args[0];
-		}
-
-		if (!imgObj || !imgObj.width || !imgObj.height) continue;
-		if (imgObj.width < 40 || imgObj.height < 40) continue;
-
-		const canvas = document.createElement("canvas");
-		canvas.width = imgObj.width;
-		canvas.height = imgObj.height;
-		const ctx = canvas.getContext("2d");
-		if (!ctx) continue;
-
-		let drewImage = false;
-
-		if (imgObj.bitmap) {
-			ctx.drawImage(imgObj.bitmap, 0, 0);
-			drewImage = true;
-		} else if (imgObj.data) {
-			const imgData = ctx.createImageData(imgObj.width, imgObj.height);
-			const src = imgObj.data;
-			const dst = imgData.data;
-
-			if (src.length === imgObj.width * imgObj.height * 4) {
-				dst.set(src);
-				ctx.putImageData(imgData, 0, 0);
-				drewImage = true;
-			} else if (src.length === imgObj.width * imgObj.height * 3) {
-				for (let s = 0, d = 0; s < src.length; s += 3, d += 4) {
-					dst[d] = src[s];
-					dst[d + 1] = src[s + 1];
-					dst[d + 2] = src[s + 2];
-					dst[d + 3] = 255;
-				}
-				ctx.putImageData(imgData, 0, 0);
-				drewImage = true;
-			}
-		}
-
-		if (drewImage) {
-			const asset = await storeMediaAsset(canvas);
-			imageAssets.push(asset);
-		}
-	}
-
-	// Fallback: Capture vector-drawn charts/diagrams if no raster images were extracted
-	if (imageAssets.length === 0 && hasVectorDrawings && pageTextLength < 60) {
-		try {
-			const viewport = page.getViewport({ scale: 1.4 });
-			const canvas = document.createElement("canvas");
-			canvas.width = viewport.width;
-			canvas.height = viewport.height;
-			const ctx = canvas.getContext("2d");
-			if (ctx) {
-				await page.render({ canvasContext: ctx, viewport }).promise;
-				const asset = await storeMediaAsset(canvas);
-				imageAssets.push(asset);
-			}
-		} catch {
-			// Ignore canvas render fallback errors
-		}
-	}
-
-	return imageAssets;
+	return nodes
+		.map((el) => {
+			const tag = el.tagName.toLowerCase();
+			const level = (tag === "h1" ? 1 : tag === "h2" ? 2 : 3) as 1 | 2 | 3;
+			const title = (el.textContent || "").replace(/\s+/g, " ").trim();
+			return { level, title };
+		})
+		.filter((item) => item.title.length > 0);
 }
 
 export async function parseManuscriptFile(file: File): Promise<string> {
 	const ext = file.name.split(".").pop()?.toLowerCase();
 
+	// 1. DOCX: Preserve Word Headings (H1-H3), bold, italic, lists, tables, alignment & images
 	if (ext === "docx") {
 		const arrayBuffer = await file.arrayBuffer();
 		const result = await mammoth.convertToHtml(
 			{ arrayBuffer },
 			{
+				styleMap: [
+					"p[style-name='Title'] => h1:fresh",
+					"p[style-name='Heading 1'] => h1:fresh",
+					"p[style-name='Heading 2'] => h2:fresh",
+					"p[style-name='Heading 3'] => h3:fresh",
+					"p[style-name='Subtitle'] => p.subtitle:fresh",
+				],
 				convertImage: mammoth.images.imgElement(async (image) => {
 					const buffer = await image.read();
 					const rawBlob = new Blob([new Uint8Array(buffer)], {
@@ -138,7 +62,7 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 		return result.value.trim();
 	}
 
-
+	// 2. PDF: Reconstruct headings/subheadings by font height & preserve paragraphs + diagrams
 	if (ext === "pdf") {
 		const arrayBuffer = await file.arrayBuffer();
 		const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -147,30 +71,50 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 		for (let i = 1; i <= pdf.numPages; i++) {
 			const page = await pdf.getPage(i);
 			const textContent = await page.getTextContent();
-			const pageText = textContent.items
-				.map((item: any) => item.str)
-				.join(" ")
-				.replace(/\s+/g, " ")
-				.trim();
+			const items = textContent.items as Array<{
+				str: string;
+				transform: number[];
+				hasEOL?: boolean;
+			}>;
 
-			const images = await extractPdfPageImages(page, pageText.length);
-			const imagesHtml = images
-				.map(
-					({ mediaId, objectUrl }, idx) =>
-						`<figure style="margin: 12px 0; text-align: center;"><img data-media-id="${mediaId}" src="${objectUrl}" alt="PDF Page ${i} Diagram ${idx + 1}" style="max-width: 100%; max-height: 220px; height: auto; border-radius: 4px; display: inline-block;" /></figure>`
-				)
-				.join("");
+			// Detect median font height on the page to classify H1 / H2 / body paragraphs
+			const heights = items
+				.map((it) => Math.abs(it.transform?.[3] || 0))
+				.filter((h) => h > 4)
+				.sort((a, b) => a - b);
+			const bodyHeight = heights[Math.floor(heights.length * 0.5)] || 11;
 
-			const combinedPage = [pageText ? `<p>${pageText}</p>` : "", imagesHtml]
-				.filter(Boolean)
-				.join("");
+			let pageHtml = "";
+			let currentLine = "";
+			let currentLineMaxHeight = 0;
 
-			if (combinedPage) pages.push(combinedPage);
+			for (const item of items) {
+				const h = Math.abs(item.transform?.[3] || bodyHeight);
+				currentLine += item.str + (item.hasEOL ? "" : " ");
+				currentLineMaxHeight = Math.max(currentLineMaxHeight, h);
+
+				if (item.hasEOL) {
+					const clean = currentLine.replace(/\s+/g, " ").trim();
+					if (clean) {
+						if (currentLineMaxHeight >= bodyHeight * 1.45 && clean.length < 120) {
+							pageHtml += `<h1>${clean}</h1>`;
+						} else if (currentLineMaxHeight >= bodyHeight * 1.2 && clean.length < 120) {
+							pageHtml += `<h2>${clean}</h2>`;
+						} else {
+							pageHtml += `<p>${clean}</p>`;
+						}
+					}
+					currentLine = "";
+					currentLineMaxHeight = 0;
+				}
+			}
+			if (currentLine.trim()) pageHtml += `<p>${currentLine.trim()}</p>`;
+			if (pageHtml) pages.push(pageHtml);
 		}
-
-		return pages.join("<br/>").trim();
+		return pages.join("").trim();
 	}
 
+	// 3. EPUB: Keep inner <body> HTML intact (headings, subheadings, emphasis, lists)
 	if (ext === "epub") {
 		const arrayBuffer = await file.arrayBuffer();
 		const zip = await JSZip.loadAsync(arrayBuffer);
@@ -181,24 +125,24 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 
 		for (const filename of htmlFiles.sort()) {
 			const rawHtml = await zip.files[filename].async("string");
-			const plainText = rawHtml
+			const bodyMatch = rawHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+			const cleaned = (bodyMatch ? bodyMatch[1] : rawHtml)
+				.replace(/<script[\s\S]*?<\/script>/gi, "")
 				.replace(/<style[\s\S]*?<\/style>/gi, "")
-				.replace(/<[^>]+>/g, " ")
-				.replace(/\s+/g, " ")
 				.trim();
-
-			if (plainText) sections.push(plainText);
+			if (cleaned) sections.push(cleaned);
 		}
-		return sections.join("\n\n").trim();
+		return sections.join("").trim();
 	}
 
 	return (await file.text()).trim();
 }
 
-export function splitIntoChapters(rawText: string, fallbackTitle: string): Chapter[] {
-	const headingRegex =
-		/(?:<h[1-3][^>]*>|<p[^>]*>|^)\s*(?:#{1,2}\s*)?(?:chapter|ch\.|part)\s+(?:\d+|[ivxlcdm]+)(?:\s*[:\-–—.]\s*[^<\r\n]*)?(?:<\/h[1-3]>|<\/p>|$)/gim;
-	const matches = Array.from(rawText.matchAll(headingRegex));
+export function splitIntoChapters(rawHtml: string, fallbackTitle: string): Chapter[] {
+	// Split on <h1> tags first, or explicit "Chapter / Part" headings
+	const h1Regex =
+		/(?:<h1[^>]*>[\s\S]*?<\/h1>|(?:<h2[^>]*>|<p[^>]*>|^)\s*(?:#{1,2}\s*)?(?:chapter|ch\.|part)\s+(?:\d+|[ivxlcdm]+)(?:\s*[:\-–—.]\s*[^<\r\n]*)?(?:<\/h2>|<\/p>|$))/gim;
+	const matches = Array.from(rawHtml.matchAll(h1Regex));
 
 	if (matches.length < 2) {
 		return [
@@ -207,7 +151,7 @@ export function splitIntoChapters(rawText: string, fallbackTitle: string): Chapt
 				title: fallbackTitle,
 				subtitle: "Full Manuscript",
 				pageStart: 1,
-				content: rawText.trim(),
+				content: rawHtml.trim(),
 			},
 		];
 	}
@@ -215,44 +159,41 @@ export function splitIntoChapters(rawText: string, fallbackTitle: string): Chapt
 	const chapters: Chapter[] = [];
 	let runningPage = 1;
 
-	const firstHeadingIndex = matches[0].index ?? 0;
-	const frontMatter = rawText.slice(0, firstHeadingIndex).trim();
-	const frontMatterPlain = frontMatter.replace(/<[^>]+>/g, " ").trim();
+	const firstIdx = matches[0].index ?? 0;
+	const frontMatter = rawHtml.slice(0, firstIdx).trim();
+	const frontPlain = frontMatter.replace(/<[^>]+>/g, " ").trim();
 
-	if (frontMatterPlain.length > 60) {
-		const wordCount = frontMatterPlain.split(/\s+/).filter(Boolean).length;
+	if (frontPlain.length > 60) {
+		const words = frontPlain.split(/\s+/).filter(Boolean).length;
 		chapters.push({
 			id: `ch-${Date.now()}-0`,
-			title: "Front Matter / Prologue",
+			title: "Front Matter / Preface",
 			subtitle: "Opening Section",
 			pageStart: runningPage,
 			content: frontMatter,
 		});
-		runningPage += Math.max(1, Math.ceil(wordCount / 250));
+		runningPage += Math.max(1, Math.ceil(words / 250));
 	}
 
 	for (let i = 0; i < matches.length; i++) {
-		const currentMatch = matches[i];
-		const headingLine = currentMatch[0]
+		const m = matches[i];
+		const headingTitle = m[0]
 			.replace(/<[^>]+>/g, "")
 			.replace(/^#+\s*/, "")
 			.trim();
-		const startIdx = (currentMatch.index ?? 0) + currentMatch[0].length;
-		const endIdx = i + 1 < matches.length ? matches[i + 1].index : rawText.length;
-
-		const body = rawText.slice(startIdx, endIdx).trim();
-		const bodyPlain = body.replace(/<[^>]+>/g, " ").trim();
-		const wordCount = bodyPlain.split(/\s+/).filter(Boolean).length;
+		const start = (m.index ?? 0) + m[0].length;
+		const end = i + 1 < matches.length ? matches[i + 1].index : rawHtml.length;
+		const body = rawHtml.slice(start, end).trim();
+		const words = body.replace(/<[^>]+>/g, " ").trim().split(/\s+/).filter(Boolean).length;
 
 		chapters.push({
 			id: `ch-${Date.now()}-${i + 1}`,
-			title: headingLine,
+			title: headingTitle || `Chapter ${i + 1}`,
 			subtitle: `Section ${i + 1}`,
 			pageStart: runningPage,
-			content: body || " ",
+			content: body || "<p><br></p>",
 		});
-
-		runningPage += Math.max(1, Math.ceil(wordCount / 250));
+		runningPage += Math.max(1, Math.ceil(words / 250));
 	}
 
 	return chapters;

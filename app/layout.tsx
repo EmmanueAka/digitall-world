@@ -1,7 +1,5 @@
 import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
-import Footer from "@/components/Footer";
-
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import { config } from "@fortawesome/fontawesome-svg-core";
 import ConditionalHeader from "@/components/ConditionalHeader";

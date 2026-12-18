@@ -108,6 +108,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				</div>
 
 				{/* Center Manuscript / Cover / Preview Canvas */}
+				{/* Center Manuscript / Cover / Preview Canvas */}
 				<section className={`${["editor", "cover", "preview"].includes(mobilePanel) ? "flex" : "hidden"} lg:flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-100/80`}>
 					{studio.workspaceMode === "edit" && (
 						<ManuscriptEditor
@@ -117,9 +118,12 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 							trimSize={studio.trimSize}
 							onTrimSizeChange={studio.setTrimSize}
 							estimatedPages={studio.estimatedPages}
+							dropCapsEnabled={studio.dropCapsEnabled}
+							headingStyle={studio.headingStyle}
+							lineSpacing={studio.lineSpacing}
+							onLineSpacingChange={studio.setLineSpacing}
 							pageLayout={studio.pageLayout}
 							onUpdatePageLayout={studio.handleUpdatePageLayout}
-							dropCapsEnabled={studio.dropCapsEnabled}
 							onToggleDropCaps={() => studio.setDropCapsEnabled((prev) => !prev)}
 							onUpdateChapter={studio.handleUpdateChapter}
 						/>
@@ -159,7 +163,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				</section>
 
 				{/* Right Inspector */}
-				<div className={`${mobilePanel === "inspector" ? "block" : "hidden"} lg:block min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6`}>
+				<div className="min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6">
 					<StudioInspector
 						activeTab={studio.inspectorTab}
 						onSelectTab={(tab) => {
@@ -170,10 +174,17 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						onRunAIScan={studio.handleRunAIScan}
 						onAcceptSuggestion={studio.handleAcceptSuggestion}
 						onDismissSuggestion={studio.handleDismissSuggestion}
+						chapters={studio.chapters}
 						trimSize={studio.trimSize}
 						onTrimSizeChange={studio.setTrimSize}
 						paperStock={studio.paperStock}
 						onPaperStockChange={studio.setPaperStock}
+						bindingType={studio.bindingType}
+						onBindingTypeChange={studio.setBindingType}
+						headingStyle={studio.headingStyle}
+						onHeadingStyleChange={studio.setHeadingStyle}
+						onApplyTemplate={studio.handleApplyBookTemplate}
+						onGenerateTOC={studio.handleGenerateTOC}
 						coverTheme={studio.coverTheme}
 						onCoverThemeChange={studio.setCoverTheme}
 						subtitle={studio.subtitle}

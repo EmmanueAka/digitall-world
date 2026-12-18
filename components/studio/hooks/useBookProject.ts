@@ -11,10 +11,10 @@ import {
 	PaperStock,
 	PageLayoutConfig,
 	TrimSize,
-	WorkspaceMode,
+	WorkspaceMode, BookTemplateKey, BOOK_INTERIOR_TEMPLATES, HeadingStyleKey, BindingType,
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
-import { parseManuscriptFile, splitIntoChapters } from "@/utils/documentParser";
+import { extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters } from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
 
 
@@ -35,7 +35,13 @@ export function useBookProject(projectId: string) {
 	const [trimSize, setTrimSize] = useState<TrimSize>('6" × 9"');
 	const [paperStock, setPaperStock] = useState<PaperStock>("60# Cream");
 
+	const [lineSpacing, setLineSpacing] = useState<number>(1.62)
+
 	const [suggestions, setSuggestions] = useState<AISuggestion[]>(INITIAL_SUGGESTIONS);
+
+	const [headingStyle, setHeadingStyle] = useState<HeadingStyleKey>("classic-serif")
+
+	const [bindingType, setBindingType] = useState<BindingType>("perfect-bound")
 
 	//pagination
 	const [pageLayout, setPageLayout] = useState<PageLayoutConfig>({
@@ -63,6 +69,7 @@ export function useBookProject(projectId: string) {
 	const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
 	const [isPublishedToStore, setIsPublishedToStore] = useState(false);
 
+
 	// Track whether localStorage restoration has committed to state
 	const [isHydrated, setIsHydrated] = useState(false);
 	const skipNextSaveRef = useRef(true);
@@ -83,13 +90,77 @@ export function useBookProject(projectId: string) {
 	}, [chapters]);
 
 	const estimatedPages = Math.max(1, Math.ceil(totalWordCount / 250));
-	const spineWidth = (estimatedPages * (paperStock === "60# Cream" ? 0.00225 : 0.002)).toFixed(2);
+
 
 	const triggerSave = (status: "Saving..." | "AI Scanning..." = "Saving...") => {
 		if (status === "AI Scanning...") {
 			setSaveStatus("AI Scanning...");
 			setTimeout(() => setSaveStatus("Saved"), 800);
 		}
+	};
+
+	const hasSpine = bindingType === "perfect-bound" || bindingType === "casebound-hard";
+	const spineWidth = hasSpine ? (estimatedPages * (paperStock === "60# Cream" ? 0.00225 : 0.002)).toFixed(2) : "0.00";
+
+	const handleApplyBookTemplate = (templateKey: BookTemplateKey) => {
+		const tpl = BOOK_INTERIOR_TEMPLATES.find((t) => t.key === templateKey);
+		if(!tpl) return;
+
+		setTrimSize(tpl.trimSize);
+		setPaperStock(tpl.paperStock);
+		setDropCapsEnabled(tpl.dropCaps);
+		setHeadingStyle(tpl.headingStyle);
+		setPageLayout((prev => ({...prev, ...tpl.pageLayout})));
+	}
+
+	const handleGenerateTOC = () => {
+		const contentChapters = chapters.filter((c) => c.id !== "toc-front-matter");
+		let runningPage = 1;
+		const tocRows: string[] = [];
+
+		contentChapters.forEach((ch, index) => {
+			const plain = ch.content.replace(/<[^>]+>/g, " ").trim();
+			const words = plain.split(/\s+/).filter(Boolean).length;
+			const chapterPages = Math.max(1, Math.ceil(words / 250));
+			const startPage = runningPage;
+
+			// Level 1: Chapter Entry
+			tocRows.push(
+				`<div style="display:flex;justify-content:space-between;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${index + 1}. ${ch.title}</span><span>${startPage}</span></div>`
+			);
+
+			// Levels 2 & 3: Sub-headings inside the chapter
+			const subHeadings = extractHeadingsFromHtml(ch.content);
+			subHeadings.forEach((sub, subIdx) => {
+				const estimatedSubPage =
+					startPage +
+					Math.min(
+						chapterPages - 1,
+						Math.floor(((subIdx + 1) / (subHeadings.length + 1)) * chapterPages)
+					);
+				const indentPx = sub.level === 3 ? 28 : 14;
+				const fontSize = sub.level === 3 ? "12px" : "13px";
+				tocRows.push(
+					`<div style="display:flex;justify-content:space-between;padding:2px 0 2px ${indentPx}px;font-size:${fontSize};color:#475569;"><span>${sub.title}</span><span>${estimatedSubPage}</span></div>`
+				);
+			});
+
+			runningPage += chapterPages;
+		});
+
+		const tocHtml = `<h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;">Table of Contents</h2>${tocRows.join("")}`;
+
+		const tocChapter: Chapter = {
+			id: "toc-front-matter",
+			title: "Table of Contents",
+			subtitle: "Front Matter",
+			pageStart: 1,
+			content: tocHtml,
+		};
+
+		setChapters([tocChapter, ...contentChapters]);
+		setActiveChapterId("toc-front-matter");
+		setWorkspaceMode("edit");
 	};
 
 	useEffect(() => {
@@ -110,10 +181,12 @@ export function useBookProject(projectId: string) {
 					);
 					if (isMounted) setChapters(hydratedChapters);
 				}
+				if (typeof  saved.lineSpacing === "number") setLineSpacing(saved.lineSapcing)
 				if (saved.activeChapterId) setActiveChapterId(saved.activeChapterId);
 				if (typeof saved.dropCapsEnabled === "boolean") {
 					setDropCapsEnabled(saved.dropCapsEnabled);
 				}
+				if (saved.bindinType) setBindingType(saved.bindinType);
 				if (saved.trimSize) setTrimSize(saved.trimSize);
 				if (saved.paperStock) setPaperStock(saved.paperStock);
 				if (saved.pageLayout) setPageLayout(saved.pageLayout);
@@ -157,12 +230,15 @@ export function useBookProject(projectId: string) {
 				subtitle,
 				fileName,
 				chapters,
+				bindingType,
+				headingStyle,
 				activeChapterId,
 				dropCapsEnabled,
 				trimSize,
 				paperStock,
 				pageLayout,
 				coverTheme,
+				lineSpacing,
 				backBlurb,
 				authorName,
 				authorBio,
@@ -193,6 +269,9 @@ export function useBookProject(projectId: string) {
 		trimSize,
 		paperStock,
 		pageLayout,
+		bindingType,
+		headingStyle,
+		lineSpacing,
 		coverTheme,
 		backBlurb,
 		authorName,
@@ -310,6 +389,12 @@ export function useBookProject(projectId: string) {
 		setDropCapsEnabled,
 		trimSize,
 		setTrimSize,
+		bindingType,
+		setBindingType,
+		headingStyle,
+		setHeadingStyle,
+		handleApplyBookTemplate,
+		handleGenerateTOC,
 		pageLayout,
 		paperStock,
 		setPaperStock,
@@ -322,6 +407,8 @@ export function useBookProject(projectId: string) {
 		authorName,
 		setAuthorName,
 		authorBio,
+		lineSpacing,
+		setLineSpacing,
 		setAuthorBio,
 		retailPrice,
 		setRetailPrice,

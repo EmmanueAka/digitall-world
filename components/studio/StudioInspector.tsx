@@ -3,7 +3,11 @@
 import React from "react";
 import {
 	AISuggestion,
+	BindingType,
+	BookTemplateKey,
+	Chapter,
 	CoverThemeKey,
+	HeadingStyleKey,
 	InspectorTab,
 	PaperStock,
 	TrimSize,
@@ -20,11 +24,18 @@ interface StudioInspectorProps {
 	onRunAIScan: () => void;
 	onAcceptSuggestion: (suggestion: AISuggestion) => void;
 	onDismissSuggestion: (id: string) => void;
-	// Typography props
+	// Formatting & Book Design props
+	chapters: Chapter[];
 	trimSize: TrimSize;
 	onTrimSizeChange: (size: TrimSize) => void;
 	paperStock: PaperStock;
 	onPaperStockChange: (stock: PaperStock) => void;
+	bindingType: BindingType;
+	onBindingTypeChange: (type: BindingType) => void;
+	headingStyle: HeadingStyleKey;
+	onHeadingStyleChange: (style: HeadingStyleKey) => void;
+	onApplyTemplate: (key: BookTemplateKey) => void;
+	onGenerateTOC: () => void;
 	// Cover props
 	coverTheme: CoverThemeKey;
 	onCoverThemeChange: (theme: CoverThemeKey) => void;
@@ -45,10 +56,17 @@ export default function StudioInspector({
 	                                        onRunAIScan,
 	                                        onAcceptSuggestion,
 	                                        onDismissSuggestion,
+	                                        chapters,
 	                                        trimSize,
 	                                        onTrimSizeChange,
 	                                        paperStock,
 	                                        onPaperStockChange,
+	                                        bindingType,
+	                                        onBindingTypeChange,
+	                                        headingStyle,
+	                                        onHeadingStyleChange,
+	                                        onApplyTemplate,
+	                                        onGenerateTOC,
 	                                        coverTheme,
 	                                        onCoverThemeChange,
 	                                        subtitle,
@@ -62,12 +80,12 @@ export default function StudioInspector({
                                         }: StudioInspectorProps) {
 	return (
 		<aside className="bg-white border-l border-slate-200 flex flex-col">
-			{/* Inspector Tab Switcher */}
-			<div className="grid grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-semibold">
+			{/* Sticky Inspector Tab Switcher */}
+			<div className="sticky top-0 z-10 grid grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-semibold">
 				<button
 					type="button"
 					onClick={() => onSelectTab("ai-edit")}
-					className={`py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs border-b-2 transition ${
+					className={`py-3 px-2 text-center border-b-2 transition ${
 						activeTab === "ai-edit"
 							? "border-[#0a3d62] text-[#0a3d62] bg-white"
 							: "border-transparent text-slate-500 hover:text-slate-800"
@@ -78,7 +96,7 @@ export default function StudioInspector({
 				<button
 					type="button"
 					onClick={() => onSelectTab("typography")}
-					className={`py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs border-b-2 transition ${
+					className={`py-3 px-2 text-center border-b-2 transition ${
 						activeTab === "typography"
 							? "border-[#0a3d62] text-[#0a3d62] bg-white"
 							: "border-transparent text-slate-500 hover:text-slate-800"
@@ -89,7 +107,7 @@ export default function StudioInspector({
 				<button
 					type="button"
 					onClick={() => onSelectTab("cover-studio")}
-					className={`py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs border-b-2 transition ${
+					className={`py-3 px-2 text-center border-b-2 transition ${
 						activeTab === "cover-studio"
 							? "border-[#0a3d62] text-[#0a3d62] bg-white"
 							: "border-transparent text-slate-500 hover:text-slate-800"
@@ -111,10 +129,17 @@ export default function StudioInspector({
 
 			{activeTab === "typography" && (
 				<TypographyPanel
+					chapters={chapters}
 					trimSize={trimSize}
 					onTrimSizeChange={onTrimSizeChange}
 					paperStock={paperStock}
 					onPaperStockChange={onPaperStockChange}
+					bindingType={bindingType}
+					onBindingTypeChange={onBindingTypeChange}
+					headingStyle={headingStyle}
+					onHeadingStyleChange={onHeadingStyleChange}
+					onApplyTemplate={onApplyTemplate}
+					onGenerateTOC={onGenerateTOC}
 				/>
 			)}
 

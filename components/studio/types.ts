@@ -19,6 +19,18 @@ export type PageNumberStyle = "numeric" | "roman" | "roman-lower";
 export type PageNumberFormat = "number-only" | "page-x" | "page-x-of-y" | "dash-x-dash";
 export type PageNumberPosition = "footer-center" | "footer-right" | "footer-left" | "header-right";
 
+export type HeadingStyleKey =
+	| "classic-serif"
+	| "modern-editorial"
+	| "minimal-centered"
+	| "ornamental-chapter";
+
+export type BookTemplateKey =
+	| "literary-novel"
+	| "executive-nonfiction"
+	| "academic-textbook"
+	| "devotional-memoir";
+
 export interface Chapter {
 	id: string;
 	title: string;
@@ -70,6 +82,50 @@ export const INITIAL_CHAPTERS: Chapter[] = [
 			"When a manuscript enters the studio, semantic parsers separate chapter headings, block quotes, footnotes, and body copy into clean structural blocks ready for multi-channel distribution.",
 	},
 ];
+
+export type BindingType =
+	| "perfect-bound"   // Standard paperback with glued flat spine
+	| "saddle-stitch"   // Center-stapled booklet / magazine (multiples of 4 pages)
+	| "spiral-coil"     // Lay-flat workbook / manual / planner
+	| "casebound-hard"; // Hardcover with board overhang & spine
+
+export interface BindingMeta {
+	key: BindingType;
+	name: string;
+	tagline: string;
+	pageMultiple?: number;
+	hasPrintableSpine: boolean;
+}
+
+export const BINDING_OPTIONS: BindingMeta[] = [
+	{
+		key: "perfect-bound",
+		name: "Perfect Bound (Paperback)",
+		tagline: "Flat glued spine • Ideal for 40–600 page books",
+		hasPrintableSpine: true,
+	},
+	{
+		key: "saddle-stitch",
+		name: "Center-Stitch Booklet / Magazine",
+		tagline: "Folded & center-stapled • Auto-pads to 4-page sheets",
+		pageMultiple: 4,
+		hasPrintableSpine: false,
+	},
+	{
+		key: "spiral-coil",
+		name: "Spiral / Wire-O Workbook",
+		tagline: "360° lay-flat binding • Manuals, journals & study guides",
+		hasPrintableSpine: false,
+	},
+	{
+		key: "casebound-hard",
+		name: "Casebound Hardcover",
+		tagline: "Rigid board cover • Executive & collector editions",
+		hasPrintableSpine: true,
+	},
+];
+
+
 
 export const INITIAL_SUGGESTIONS: AISuggestion[] = [
 	{
@@ -198,3 +254,76 @@ export interface PageLayoutConfig {
 	pageNumberPosition: PageNumberPosition;
 	hideNumberOnFirstPage: boolean;
 }
+export interface BookInteriorTemplate {
+	key: BookTemplateKey;
+	name: string;
+	tagline: string;
+	trimSize: TrimSize;
+	paperStock: PaperStock;
+	dropCaps: boolean;
+	headingStyle: HeadingStyleKey;
+	pageLayout: Partial<PageLayoutConfig>;
+}
+
+export const BOOK_INTERIOR_TEMPLATES: BookInteriorTemplate[] = [
+	{
+		key: "literary-novel",
+		name: "Classic Literary Novel",
+		tagline: "5.25×8\" • Drop caps • Centered page numbers",
+		trimSize: '5.25" × 8"',
+		paperStock: "60# Cream",
+		dropCaps: true,
+		headingStyle: "classic-serif",
+		pageLayout: {
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "number-only",
+			pageNumberPosition: "footer-center",
+			hideNumberOnFirstPage: true,
+		},
+	},
+	{
+		key: "executive-nonfiction",
+		name: "Executive Non-Fiction",
+		tagline: "6×9\" Trade • Modern header • Running title",
+		trimSize: '6" × 9"',
+		paperStock: "50# White",
+		dropCaps: false,
+		headingStyle: "modern-editorial",
+		pageLayout: {
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "page-x",
+			pageNumberPosition: "header-right",
+			hideNumberOnFirstPage: true,
+		},
+	},
+	{
+		key: "academic-textbook",
+		name: "Academic & Technical Manual",
+		tagline: "7×10\" • Clean layout • Page X of Y footer",
+		trimSize: '7" × 10"',
+		paperStock: "50# White",
+		dropCaps: false,
+		headingStyle: "minimal-centered",
+		pageLayout: {
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "page-x-of-y",
+			pageNumberPosition: "footer-right",
+			hideNumberOnFirstPage: false,
+		},
+	},
+	{
+		key: "devotional-memoir",
+		name: "Devotional & Memoir",
+		tagline: "5.5×8.5\" • Ornamental title • Roman numerals option",
+		trimSize: '5.5" × 8.5"',
+		paperStock: "60# Cream",
+		dropCaps: true,
+		headingStyle: "ornamental-chapter",
+		pageLayout: {
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "dash-x-dash",
+			pageNumberPosition: "footer-center",
+			hideNumberOnFirstPage: true,
+		},
+	},
+];

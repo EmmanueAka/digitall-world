@@ -16,7 +16,7 @@ import {
 	Redo2,
 	Undo2,
 } from "lucide-react";
-import {Chapter, TrimSize, TRIM_SIZE_OPTIONS, PageLayoutConfig, PageNumberFormat, PageNumberPosition, PageNumberStyle} from "./types";
+import {Chapter, TrimSize, TRIM_SIZE_OPTIONS, PageLayoutConfig, PageNumberFormat, PageNumberPosition, PageNumberStyle, HeadingStyleKey} from "./types";
 import { getPageGeometry } from "@/utils/pageDimension";
 import {
 	BOOK_GOOGLE_FONTS,
@@ -33,6 +33,9 @@ interface ManuscriptEditorProps {
 	trimSize?: TrimSize;
 	estimatedPages: number;
 	dropCapsEnabled: boolean;
+	headingStyle?: HeadingStyleKey;
+	lineSpacing?: number;
+	onLineSpacingChange?: (spacing: number) => void;
 	pageLayout?: PageLayoutConfig;
 	onUpdatePageLayout?: (updates: Partial<PageLayoutConfig>) => void;
 	onToggleDropCaps: () => void;
@@ -84,15 +87,10 @@ function estimateLineUsage(
 
 
 function paginateRichContent(
-	htmlContent: string,
-	contentWidthPx: number,
-	firstPageContentHeight: number,
-	otherPageContentHeight: number,
-	fontSizePx: number,
-	lineHeightPx: number
-): string[] {
+	htmlContent: string, contentWidthPx: number, firstPageContentHeight: number, otherPageContentHeight: number, fontSizePx: number, lineHeightPx: number, ): string[] {
 	const plain = stripHtml(htmlContent);
 	if (!plain.trim() && !htmlContent.includes("<")) return [htmlContent || ""];
+
 
 	const avgCharWidth = fontSizePx * 0.48;
 	const charsPerLine = Math.max(20, Math.floor(contentWidthPx / avgCharWidth));
@@ -137,6 +135,9 @@ export default function ManuscriptEditor({
 	                                         onToggleDropCaps,
 	                                         onTrimSizeChange,
 	                                         onUpdateChapter,
+	                                         headingStyle="classic-serif",
+	                                         lineSpacing = 1.62,
+	                                         onLineSpacingChange
                                          }: ManuscriptEditorProps) {
 	const [zoom, setZoom] = useState(100);
 	const [fontSize, setFontSize] = useState(BASE_FONT_SIZE);
@@ -179,6 +180,8 @@ export default function ManuscriptEditor({
 	const headerFooterReserve = 76;
 	const titleBlockReserve = 72;
 
+	const computedLineHeight = Math.round(BASE_FONT_SIZE * lineSpacing);
+
 	useEffect(() => {
 		const fitPageToPhone = () => {
 			if (window.innerWidth >= 640 || !deskRef.current) return;
@@ -210,6 +213,7 @@ export default function ManuscriptEditor({
 		formatTarget === "body"
 			? [12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36]
 			: [8, 9, 10, 11, 12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36];
+
 
 	useEffect(() => {
 		const handleClickOutside = (e: MouseEvent) => {
@@ -514,9 +518,10 @@ export default function ManuscriptEditor({
 				page1BodyHeight,
 				nextPagesBodyHeight,
 				BASE_FONT_SIZE,
-				BASE_LINE_HEIGHT
+				computedLineHeight,
+
 			),
-		[chapter.content, printableWidth, page1BodyHeight, nextPagesBodyHeight]
+		[chapter.content, printableWidth, page1BodyHeight, nextPagesBodyHeight, computedLineHeight]
 	);
 
 	useEffect(() => {
@@ -584,7 +589,7 @@ export default function ManuscriptEditor({
 	const handlePageKeyDown = (
 		e: React.KeyboardEvent<HTMLDivElement>,
 		pageIndex: number
-	) => {
+		) => {
 		const mod = e.metaKey || e.ctrlKey;
 
 		if (mod && e.key.toLowerCase() === "z") {
@@ -632,6 +637,14 @@ export default function ManuscriptEditor({
 				});
 			}
 		}
+
+
+	};
+	const HEADING_WRAPPER_STYLES: Record<HeadingStyleKey, string> = {
+		"classic-serif": "flex flex-col gap-0.5 mb-3 text-left border-b border-slate-200 pb-2",
+		"modern-editorial": "flex flex-col gap-0.5 mb-3 text-left border-l-4 border-[#0a3d62] pl-3",
+		"minimal-centered": "flex flex-col gap-1 mb-4 text-center items-center",
+		"ornamental-chapter": "flex flex-col gap-1 mb-4 text-center items-center border-y border-amber-700/30 py-2.5",
 	};
 	return (
 		<div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
@@ -686,6 +699,18 @@ export default function ManuscriptEditor({
 						<FileSpreadsheet className="w-3.5 h-3.5" />
 						Header &amp; Page #
 					</button>
+					<select
+						value={lineSpacing}
+						onChange={(e) => onLineSpacingChange?.(parseFloat(e.target.value))}
+						aria-label="Line Spacing"
+						title="Line Spacing"
+						className="text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
+					>
+						<option value={1.15}>1.15× Tight</option>
+						<option value={1.35}>1.35× Compact</option>
+						<option value={1.62}>1.62× Book Standard</option>
+						<option value={2.0}>2.0× Double</option>
+					</select>
 				</div>
 
 				<div className="flex flex-wrap items-center gap-1">
@@ -977,6 +1002,7 @@ export default function ManuscriptEditor({
 						>
 							<AlignRight className="w-4 h-4" />
 						</button>
+
 					</div>
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
@@ -1270,7 +1296,7 @@ export default function ManuscriptEditor({
 									</div>
 
 									{isFirstPage && (
-										<header className="flex flex-col gap-0.5 mb-3">
+										<header className={HEADING_WRAPPER_STYLES[headingStyle]}>
 											<p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
 												{chapter.subtitle}
 											</p>
@@ -1282,10 +1308,15 @@ export default function ManuscriptEditor({
 														title: e.target.value,
 													})
 												}
-												className="text-xl font-bold text-slate-900 bg-transparent border-none p-0 focus:outline-none focus:ring-0"
+												className={`text-xl font-bold text-slate-900 bg-transparent border-none p-0 focus:outline-none focus:ring-0 w-full ${
+													headingStyle === "minimal-centered" || headingStyle === "ornamental-chapter"
+														? "text-center"
+														: "text-left"
+												}`}
 											/>
 										</header>
 									)}
+
 
 									<div
 										ref={(el) => {
@@ -1325,7 +1356,7 @@ export default function ManuscriptEditor({
 										style={{
 											height: `${bodyHeight}px`,
 											fontSize: `${BASE_FONT_SIZE}px`,
-											lineHeight: `${BASE_LINE_HEIGHT}px`,
+											lineHeight: `${computedLineHeight}px`,
 											fontFamily: "'Lora', Georgia, serif",
 										}}
 										data-placeholder={

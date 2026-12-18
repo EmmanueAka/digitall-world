@@ -1,71 +1,267 @@
 "use client";
 
 import React from "react";
-import { PaperStock, TrimSize } from "../types";
+import { BookOpen, LayoutTemplate, ListOrdered, Sparkles } from "lucide-react";
+import {
+	BOOK_INTERIOR_TEMPLATES,
+	BookTemplateKey,
+	BindingType,
+	Chapter,
+	HeadingStyleKey,
+	PaperStock,
+	TrimSize,
+	TRIM_SIZE_OPTIONS, BINDING_OPTIONS,
+} from "../types";
 
 interface TypographyPanelProps {
+	chapters: Chapter[];
 	trimSize: TrimSize;
 	onTrimSizeChange: (size: TrimSize) => void;
 	paperStock: PaperStock;
+	bindingType?: BindingType;
+	onBindingTypeChange?: (type: BindingType) => void;
 	onPaperStockChange: (stock: PaperStock) => void;
+	headingStyle: HeadingStyleKey;
+	onHeadingStyleChange: (style: HeadingStyleKey) => void;
+	onApplyTemplate: (key: BookTemplateKey) => void;
+	onGenerateTOC: () => void;
 }
 
+const HEADING_DESIGNS: {
+	key: HeadingStyleKey;
+	name: string;
+	previewClass: string;
+}[] = [
+	{
+		key: "classic-serif",
+		name: "Classic Editorial",
+		previewClass: "text-left border-b border-slate-200 pb-1 font-serif",
+	},
+	{
+		key: "modern-editorial",
+		name: "Bold Left Accent",
+		previewClass: "text-left border-l-4 border-[#0a3d62] pl-2.5 font-sans",
+	},
+	{
+		key: "minimal-centered",
+		name: "Centered Formal",
+		previewClass: "text-center uppercase tracking-wider font-serif",
+	},
+	{
+		key: "ornamental-chapter",
+		name: "Ornamental Double Rule",
+		previewClass: "text-center border-y border-amber-700/30 py-1.5 italic font-serif",
+	},
+];
+
+const CATEGORIES = [
+	"Fiction",
+	"Trade & Non-Fiction",
+	"Workbook & Academic",
+	"International",
+] as const;
+
 export default function TypographyPanel({
+	                                        chapters = [],
 	                                        trimSize,
 	                                        onTrimSizeChange,
 	                                        paperStock,
 	                                        onPaperStockChange,
+											bindingType = "perfect-bound",
+											onBindingTypeChange,
+	                                        headingStyle,
+	                                        onHeadingStyleChange,
+	                                        onApplyTemplate,
+	                                        onGenerateTOC,
                                         }: TypographyPanelProps) {
+	const hasTOC = chapters.some((c) => c.id === "toc-front-matter");
+
 	return (
-		<div className="p-4 flex flex-col gap-5">
-			<div className="flex flex-col gap-1.5">
-				<label
-					htmlFor="inspector-trim-size"
-					className="text-xs font-semibold uppercase tracking-wider text-slate-500"
-				>
-					Book Trim Size
-				</label>
-				<select
-					id="inspector-trim-size"
-					value={trimSize}
-					onChange={(e) => onTrimSizeChange(e.target.value as TrimSize)}
-					className="border border-slate-200 rounded-md text-sm p-2 text-slate-800 bg-white focus:border-[#0a3d62] focus:outline-none"
-				>
-					<option value='6" × 9"'>6&quot; × 9&quot; Trade Paperback</option>
-					<option value='5.5" × 8.5"'>5.5&quot; × 8.5&quot; Digest Edition</option>
-					<option value='8.5" × 11"'>8.5&quot; × 11&quot; Textbook / Manual</option>
-				</select>
-			</div>
+		<div className="p-4 flex flex-col gap-6 text-sm">
+			{/* 1. One-Click Book Interior Templates */}
+			<section className="flex flex-col gap-2.5">
+				<div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+					<LayoutTemplate className="w-3.5 h-3.5 text-[#0a3d62]" />
+					<span>Book Interior Templates</span>
+				</div>
+				<div className="grid grid-cols-1 gap-2">
+					{BOOK_INTERIOR_TEMPLATES.map((tpl) => (
+						<button
+							key={tpl.key}
+							type="button"
+							onClick={() => onApplyTemplate(tpl.key)}
+							className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 transition group"
+						>
+							<div className="flex items-center justify-between">
+								<span className="text-xs font-semibold text-slate-800 group-hover:text-[#0a3d62]">
+									{tpl.name}
+								</span>
+								<Sparkles className="w-3 h-3 text-amber-600 opacity-75" />
+							</div>
+							<p className="text-[11px] text-slate-500 mt-0.5">{tpl.tagline}</p>
+						</button>
+					))}
+				</div>
+			</section>
 
-			<div className="flex flex-col gap-1.5">
-				<label
-					htmlFor="inspector-paper-stock"
-					className="text-xs font-semibold uppercase tracking-wider text-slate-500"
+			{/* 2. Chapter Heading Designs */}
+			<section className="flex flex-col gap-2.5 pt-4 border-t border-slate-200">
+				<div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+					<BookOpen className="w-3.5 h-3.5 text-[#0a3d62]" />
+					<span>Chapter Heading Design</span>
+				</div>
+				<div className="grid grid-cols-2 gap-2">
+					{HEADING_DESIGNS.map((design) => {
+						const active = headingStyle === design.key;
+						return (
+							<button
+								key={design.key}
+								type="button"
+								onClick={() => onHeadingStyleChange(design.key)}
+								className={`p-2.5 rounded-lg border text-left transition flex flex-col gap-1.5 ${
+									active
+										? "bg-[#f4fafe] border-[#0a3d62] text-[#0a3d62]"
+										: "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+								}`}
+							>
+								<div className={`text-[11px] font-bold text-slate-800 ${design.previewClass}`}>
+									Chapter I
+								</div>
+								<span className="text-[10px] font-medium text-slate-500">
+									{design.name}
+								</span>
+							</button>
+						);
+					})}
+				</div>
+			</section>
+
+			{/* 3. Table of Contents Generator */}
+			<section className="flex flex-col gap-2 pt-4 border-t border-slate-200">
+				<div className="flex items-center justify-between">
+					<div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+						<ListOrdered className="w-3.5 h-3.5 text-[#0a3d62]" />
+						<span>Table of Contents</span>
+					</div>
+					<span className="text-[11px] text-slate-400">
+						{chapters.length} sections
+					</span>
+				</div>
+				<button
+					type="button"
+					onClick={onGenerateTOC}
+					className="w-full py-2 px-3 rounded-lg bg-[#0a3d62] hover:bg-[#082f4c] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-2xs"
 				>
+					<ListOrdered className="w-3.5 h-3.5" />
+					{hasTOC ? "Refresh Table of Contents" : "Generate Table of Contents"}
+				</button>
+				<p className="text-[11px] text-slate-500 leading-relaxed">
+					Builds an auto-numbered front-matter contents page from your current chapter outline.
+				</p>
+			</section>
+
+			<section className="flex flex-col gap-2 pt-4 border-t border-slate-200">
+				<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+					Binding &amp; Booklet Type
+				</h3>
+				<div className="grid grid-cols-1 gap-1.5">
+					{BINDING_OPTIONS.map((opt) => {
+						const active = bindingType === opt.key;
+						return (
+							<button
+								key={opt.key}
+								type="button"
+								onClick={() => onBindingTypeChange?.(opt.key)}
+								className={`w-full text-left px-3 py-2 rounded-lg border transition flex items-center justify-between ${
+									active
+										? "bg-[#f4fafe] border-[#0a3d62] text-[#0a3d62]"
+										: "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+								}`}
+							>
+								<div className="flex flex-col">
+									<span className="text-xs font-semibold">{opt.name}</span>
+									<span className="text-[11px] text-slate-500">{opt.tagline}</span>
+								</div>
+								{active && <span className="w-2 h-2 rounded-full bg-[#0a3d62] shrink-0" />}
+							</button>
+						);
+					})}
+				</div>
+			</section>
+
+
+			{/* 4. Book Trim Size Selector */}
+			<section className="flex flex-col gap-2.5 pt-4 border-t border-slate-200">
+				<div className="flex items-center justify-between">
+					<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+						Book Trim Size
+					</h3>
+					<span className="text-[11px] font-medium text-[#0a3d62] bg-[#f4fafe] px-2 py-0.5 rounded">
+						{trimSize}
+					</span>
+				</div>
+
+				{CATEGORIES.map((category) => {
+					const items = TRIM_SIZE_OPTIONS.filter((opt) => opt.category === category);
+					return (
+						<div key={category} className="flex flex-col gap-1.5">
+							<p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-1">
+								{category}
+							</p>
+							<div className="grid grid-cols-1 gap-1.5">
+								{items.map((opt) => {
+									const isSelected = trimSize === opt.value;
+									return (
+										<button
+											key={opt.value}
+											type="button"
+											onClick={() => onTrimSizeChange(opt.value)}
+											className={`w-full text-left px-3 py-2 rounded-lg border transition flex items-center justify-between ${
+												isSelected
+													? "bg-[#f4fafe] border-[#0a3d62] text-[#0a3d62]"
+													: "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+											}`}
+										>
+											<div className="flex flex-col">
+												<span className="text-xs font-semibold">{opt.label}</span>
+												<span className="text-[11px] text-slate-500">
+													{opt.description}
+												</span>
+											</div>
+											{isSelected && (
+												<span className="w-2 h-2 rounded-full bg-[#0a3d62] shrink-0" />
+											)}
+										</button>
+									);
+								})}
+							</div>
+						</div>
+					);
+				})}
+			</section>
+
+			{/* 5. Paper Stock */}
+			<section className="flex flex-col gap-2 pt-4 border-t border-slate-200">
+				<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
 					Interior Paper Stock
-				</label>
-				<select
-					id="inspector-paper-stock"
-					value={paperStock}
-					onChange={(e) => onPaperStockChange(e.target.value as PaperStock)}
-					className="border border-slate-200 rounded-md text-sm p-2 text-slate-800 bg-white focus:border-[#0a3d62] focus:outline-none"
-				>
-					<option value="60# Cream">60# Cream (Fiction / Non-Fiction)</option>
-					<option value="50# White">50# Crisp White (Technical / Illustrated)</option>
-				</select>
-			</div>
-
-			<div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col gap-2.5 text-xs">
-				<span className="font-semibold text-slate-800">Auto-Typesetting Rules</span>
-				<label className="flex items-center justify-between cursor-pointer">
-					<span className="text-slate-700">Smart Curly Quotes &amp; Em-Dashes</span>
-					<input type="checkbox" defaultChecked className="rounded text-[#0a3d62]" />
-				</label>
-				<label className="flex items-center justify-between cursor-pointer">
-					<span className="text-slate-700">Widow &amp; Orphan Line Control</span>
-					<input type="checkbox" defaultChecked className="rounded text-[#0a3d62]" />
-				</label>
-			</div>
+				</h3>
+				<div className="grid grid-cols-2 gap-2">
+					{(["60# Cream", "50# White"] as PaperStock[]).map((stock) => (
+						<button
+							key={stock}
+							type="button"
+							onClick={() => onPaperStockChange(stock)}
+							className={`py-2 px-2.5 rounded-lg border text-xs font-medium transition ${
+								paperStock === stock
+									? "bg-[#f4fafe] border-[#0a3d62] text-[#0a3d62]"
+									: "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+							}`}
+						>
+							{stock}
+						</button>
+					))}
+				</div>
+			</section>
 		</div>
 	);
 }
