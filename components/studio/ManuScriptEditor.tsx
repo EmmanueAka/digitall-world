@@ -148,7 +148,7 @@ export default function ManuscriptEditor({
 	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify")
 
 
-	const [selectedImage, setSelectedImage] = useState<{el: HTMLImageElement; pageIdx: number, top: number; left: number} | null>(null)
+	const [selectedImage, setSelectedImage] = useState<{ pageIdx: number, top: number; left: number} | null>(null)
 
 	const replaceImageInputRef = useRef<HTMLInputElement>(null);
 

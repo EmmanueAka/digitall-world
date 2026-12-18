@@ -123,7 +123,9 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 			{
 				convertImage: mammoth.images.imgElement(async (image) => {
 					const buffer = await image.read();
-					const rawBlob = new Blob([buffer], { type: image.contentType });
+					const rawBlob = new Blob([new Uint8Array(buffer)], {
+						type: image.contentType,
+					});
 					const { mediaId, objectUrl } = await storeMediaAsset(rawBlob);
 					return {
 						src: objectUrl,
@@ -135,6 +137,7 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 		);
 		return result.value.trim();
 	}
+
 
 	if (ext === "pdf") {
 		const arrayBuffer = await file.arrayBuffer();
