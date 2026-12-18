@@ -12,6 +12,7 @@ import {
 	TrimSize,
 	WorkspaceMode,
 } from "../types";
+import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import { parseManuscriptFile, splitIntoChapters } from "@/utils/documentParser";
 
 export function useBookProject(projectId: string) {
@@ -75,12 +76,12 @@ export function useBookProject(projectId: string) {
 		}
 	};
 
-	// 1. Restore saved project from localStorage on mount
 	useEffect(() => {
-		try {
-			const raw = localStorage.getItem(storageKey);
-			if (raw) {
-				const saved = JSON.parse(raw);
+		let isMounted = true;
+
+		loadProjectFromDB<Record<string, any>>(storageKey)
+			.then((saved) => {
+				if (!isMounted || !saved) return;
 				if (saved.bookTitle) setBookTitle(saved.bookTitle);
 				if (saved.subtitle) setSubtitle(saved.subtitle);
 				if (saved.fileName) setFileName(saved.fileName);
@@ -101,20 +102,23 @@ export function useBookProject(projectId: string) {
 				if (typeof saved.isPublishedToStore === "boolean") {
 					setIsPublishedToStore(saved.isPublishedToStore);
 				}
-			}
-		} catch (err) {
-			console.error("Failed to restore project from localStorage:", err);
-		} finally {
-			skipNextSaveRef.current = true;
-			setIsHydrated(true);
-		}
+			})
+			.finally(() => {
+				if (isMounted) {
+					skipNextSaveRef.current = true;
+					setIsHydrated(true);
+				}
+			});
+
+		return () => {
+			isMounted = false;
+		};
 	}, [storageKey]);
 
-	// 2. Debounced persistence 1s after user stops editing
+// 2. Debounced persistence to IndexedDB 1s after user stops editing
 	useEffect(() => {
 		if (!isHydrated) return;
 
-		// Skip the initial render right after hydration so we don't re-write restored data
 		if (skipNextSaveRef.current) {
 			skipNextSaveRef.current = false;
 			return;
@@ -122,30 +126,27 @@ export function useBookProject(projectId: string) {
 
 		if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
-		saveTimerRef.current = setTimeout(() => {
+		saveTimerRef.current = setTimeout(async () => {
 			setSaveStatus("Saving...");
-			try {
-				const payload = {
-					bookTitle,
-					subtitle,
-					fileName,
-					chapters,
-					activeChapterId,
-					dropCapsEnabled,
-					trimSize,
-					paperStock,
-					coverTheme,
-					backBlurb,
-					authorName,
-					authorBio,
-					retailPrice,
-					isPublishedToStore,
-					updatedAt: Date.now(),
-				};
-				localStorage.setItem(storageKey, JSON.stringify(payload));
-			} catch (err) {
-				console.error("Failed to save project to localStorage:", err);
-			}
+			const payload = {
+				bookTitle,
+				subtitle,
+				fileName,
+				chapters,
+				activeChapterId,
+				dropCapsEnabled,
+				trimSize,
+				paperStock,
+				coverTheme,
+				backBlurb,
+				authorName,
+				authorBio,
+				retailPrice,
+				isPublishedToStore,
+				updatedAt: Date.now(),
+			};
+
+			await saveProjectToDB(storageKey, payload);
 
 			saveTimerRef.current = setTimeout(() => {
 				setSaveStatus("Saved");

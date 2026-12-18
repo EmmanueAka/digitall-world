@@ -4,17 +4,22 @@ import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from "reac
 import {
 	AlignLeft,
 	AlignJustify,
+	AlignCenter,
+	AlignRight,
 	Bold,
+	ImagePlus,
 	Italic,
 	Minus,
 	Plus,
 	Redo2,
 	Undo2,
+
 } from "lucide-react";
 import { Chapter, TrimSize, TRIM_SIZE_OPTIONS } from "./types";
 import { getPageGeometry } from "@/utils/pageDimension";
 
 import { BOOK_GOOGLE_FONTS, BookFontOption, fetchAllGoogleFonts, loadGoogleFont} from "@/utils/googleFonts";
+import {storeMediaAsset} from "@/utils/mediaStore";
 
 interface ManuscriptEditorProps {
 	bookTitle: string;
@@ -28,6 +33,15 @@ interface ManuscriptEditorProps {
 }
 
 
+type RichCommand =
+	| "bold"
+	| "italic"
+	| "justifyLeft"
+	| "justifyCenter"
+	| "justifyRight"
+	| "justifyFull";
+
+
 function stripHtml(html: string): string {
 	return html
 		.replace(/<br\s*\/?>/gi, "\n")
@@ -37,6 +51,25 @@ function stripHtml(html: string): string {
 		.replace(/&amp;/g, "&")
 		.replace(/&lt;/g, "<")
 		.replace(/&gt;/g, ">");
+}
+
+function estimateLineUsage(
+	html: string,
+	charsPerLine: number,
+	lineHeightPx: number
+): number {
+	const imageCount = (html.match(/<img\b[^>]*>/gi) || []).length;
+	const imageLineCost = imageCount * Math.ceil(240 / lineHeightPx)
+
+	const plain = stripHtml(html);
+	const paragraphs = plain.split("\n");
+	const textLines = paragraphs.reduce(
+		(sum, p) => sum + Math.max(1, Math.ceil(p.length /charsPerLine)),
+		0
+	);
+
+	return textLines + imageLineCost;
+
 }
 
 function paginateRichContent(
@@ -66,10 +99,11 @@ function paginateRichContent(
 		const candidateHtml = currentHtml + token;
 		const candidatePlain = stripHtml(candidateHtml);
 		const paragraphs = candidatePlain.split("\n");
-		const totalWrappedLines = paragraphs.reduce(
-			(sum, p) => sum + Math.max(1, Math.ceil(p.length / charsPerLine)),
-			0
-		);
+		const totalWrappedLines = estimateLineUsage(
+			candidateHtml,
+			charsPerLine,
+			lineHeightPx
+			);
 
 		if (totalWrappedLines > pageLimit && stripHtml(currentHtml).trim().length > 0) {
 			pages.push(currentHtml);
@@ -94,7 +128,7 @@ export default function ManuscriptEditor({
 	                                         onTrimSizeChange,
 	                                         onUpdateChapter,
                                          }: ManuscriptEditorProps) {
-	const [isJustified, setIsJustified] = useState(true);
+
 	const [zoom, setZoom] = useState(100);
 	const [fontSize, setFontSize] = useState(15.5);
 
@@ -109,12 +143,163 @@ export default function ManuscriptEditor({
 	const cardRefs = useRef<(HTMLElement | null)[]>([]);
 	const deskRef = useRef<HTMLDivElement>(null);
 
+	const selectedImgElRef = useRef<HTMLImageElement | null>(null)
+
+	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify")
+
+
+	const [selectedImage, setSelectedImage] = useState<{el: HTMLImageElement; pageIdx: number, top: number; left: number} | null>(null)
+
+	const replaceImageInputRef = useRef<HTMLInputElement>(null);
+
 	const lineHeightPx = Math.round(fontSize * 1.62);
 	const pageGeo = useMemo(() => getPageGeometry(trimSize), [trimSize]);
 
 	const printableWidth = pageGeo.widthPx - pageGeo.marginX * 2;
 	const headerFooterReserve = 76;
 	const titleBlockReserve = 72;
+	const imageInputRef = useRef<HTMLInputElement>(null)
+
+	const insertImageDataUrl = (dataUrl: string, altText = "Diagram", mediaId?: string) => {
+		const pageIdx = activePageIdxRef.current;
+		const el = pageRefs.current[pageIdx];
+		if (!el) return;
+
+		el.focus({ preventScroll: true });
+
+		const mediaAttr = mediaId ? `data-media-id="${mediaId}"` : "";
+		const imgHtml = `<figure style="margin: 12px 0; text-align: center;"><img ${mediaAttr} src="${dataUrl}" alt="${altText}" style="max-width: 100%; max-height: 220px; height: auto; border-radius: 4px; display: inline-block;" /></figure><p><br></p>`;
+		document.execCommand("insertHTML", false, imgHtml);
+		handlePageHtmlChange(pageIdx, el.innerHTML);
+	};
+
+	const clearSelectedImage = () => {
+		if(selectedImgElRef.current) {
+			selectedImgElRef.current.style.outline = "none";
+			selectedImgElRef.current = null;
+		}
+
+		setSelectedImage(null)
+	}
+
+
+	const updateSelectedImagePosition = (imgEl: HTMLImageElement, pageIdx: number) => {
+		const desk = deskRef.current;
+		if (!desk) return;
+
+		if (selectedImgElRef.current && selectedImgElRef.current !== imgEl) {
+			selectedImgElRef.current.style.outline = "none";
+		}
+		selectedImgElRef.current = imgEl;
+		imgEl.style.outline = "2px solid #0a3d62";
+		imgEl.style.outlineOffset = "2px";
+
+		const deskRect = desk.getBoundingClientRect();
+		const imgRect = imgEl.getBoundingClientRect();
+
+		setSelectedImage({
+			pageIdx,
+			top: Math.max(12, imgRect.top - deskRect.top + desk.scrollTop - 44),
+			left: Math.max(16, imgRect.left - deskRect.left + imgRect.width / 2),
+		});
+	};
+
+	const handleResizeSelectedImage = (widthPercent: string) => {
+		const el = selectedImgElRef.current;
+		if (!selectedImage || !el) return;
+		const { pageIdx } = selectedImage;
+
+		el.style.width = widthPercent;
+		el.style.maxHeight = widthPercent === "100%" ? "320px" : "220px";
+
+		const pageEl = pageRefs.current[pageIdx];
+		if (pageEl) {
+			handlePageHtmlChange(pageIdx, pageEl.innerHTML);
+			requestAnimationFrame(() => updateSelectedImagePosition(el, pageIdx));
+		}
+	};
+
+	const handleDeleteSelectedImage = () => {
+		const el = selectedImgElRef.current;
+		if (!selectedImage || !el) return;
+		const { pageIdx } = selectedImage;
+
+		const figure = el.closest("figure");
+		if (figure) figure.remove();
+		else el.remove();
+
+		selectedImgElRef.current = null;
+		setSelectedImage(null);
+
+		const pageEl = pageRefs.current[pageIdx];
+		if (pageEl) {
+			handlePageHtmlChange(pageIdx, pageEl.innerHTML);
+		}
+	};
+
+	const handleAlignSelectedImage = (align: "left" | "center" | "right") => {
+		const el = selectedImgElRef.current;
+		if (!selectedImage || !el) return;
+		const { pageIdx } = selectedImage;
+
+		const figure = el.closest("figure");
+		if (figure) {
+			figure.style.textAlign = align;
+		} else {
+			el.style.display = "block";
+			el.style.marginLeft = align === "left" ? "0" : "auto";
+			el.style.marginRight = align === "right" ? "0" : "auto";
+		}
+
+		const pageEl = pageRefs.current[pageIdx];
+		if (pageEl) {
+			handlePageHtmlChange(pageIdx, pageEl.innerHTML);
+			requestAnimationFrame(() => updateSelectedImagePosition(el, pageIdx));
+		}
+	};
+
+	const handleReplaceSelectedImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0];
+		const el = selectedImgElRef.current;
+		if (!file || !selectedImage || !el) return;
+
+		const { pageIdx } = selectedImage;
+		const { mediaId, objectUrl } = await storeMediaAsset(file);
+		el.setAttribute("data-media-id", mediaId);
+		el.setAttribute("src", objectUrl);
+		el.setAttribute("alt", file.name);
+
+		const pageEl = pageRefs.current[pageIdx];
+		if (pageEl) {
+			handlePageHtmlChange(pageIdx, pageEl.innerHTML);
+			requestAnimationFrame(() => updateSelectedImagePosition(el, pageIdx));
+		}
+		e.target.value = "";
+	};
+
+	const handleInsertImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+
+		const { mediaId, objectUrl } = await storeMediaAsset(file);
+		insertImageDataUrl(objectUrl, file.name, mediaId);
+		e.target.value = "";
+	};
+
+	const handlePaste = async (e: React.ClipboardEvent<HTMLDivElement>, pageIndex: number) => {
+		const items = Array.from(e.clipboardData?.items ?? []) as DataTransferItem[];
+		const imageItem = items.find((item) => item.type.startsWith("image/"));
+
+		if (imageItem) {
+			e.preventDefault();
+			activePageIdxRef.current = pageIndex;
+			const file = imageItem.getAsFile();
+			if (!file) return;
+
+			const { mediaId, objectUrl } = await storeMediaAsset(file);
+			insertImageDataUrl(objectUrl, "Pasted Diagram", mediaId);
+		}
+	};
 
 	const page1BodyHeight = Math.max(
 		120,
@@ -124,6 +309,14 @@ export default function ManuscriptEditor({
 		160,
 		pageGeo.contentHeightPx - headerFooterReserve
 	);
+
+
+	const ALIGN_CLASS_MAP = {
+		left: "text-left",
+		center: "text-center",
+		right: "text-right",
+		justify: "text-justify",
+	} as const;
 
 	const pages = useMemo(
 		() =>
@@ -191,7 +384,7 @@ export default function ManuscriptEditor({
 		pushHistoryAndUpdate(updatedPages.join(" "));
 	};
 
-	const applyRichFormat = (command: "bold" | "italic") => {
+	const applyRichFormat = (command: RichCommand) => {
 		const pageIdx = activePageIdxRef.current;
 		const el = pageRefs.current[pageIdx];
 		if (!el) return;
@@ -330,6 +523,7 @@ export default function ManuscriptEditor({
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
+
 					<button
 						type="button"
 						onMouseDown={(e) => {
@@ -358,12 +552,18 @@ export default function ManuscriptEditor({
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
+					<div className='flex items-center gap-0.5'>
+
 					<button
 						type="button"
-						onClick={() => setIsJustified(false)}
-						aria-label="Align Left"
+						onMouseDown={(e) => {
+							e.preventDefault();
+							applyRichFormat("justifyLeft")
+						}}
+						onClick={() => setTextAlign("left")}
+						aria-label="Align Selection Left"
 						className={`p-1.5 rounded ${
-							!isJustified
+							textAlign === "left"
 								? "bg-[#f4fafe] text-[#0a3d62]"
 								: "text-slate-500 hover:bg-slate-100"
 						}`}
@@ -372,16 +572,56 @@ export default function ManuscriptEditor({
 					</button>
 					<button
 						type="button"
-						onClick={() => setIsJustified(true)}
+						onMouseDown={(e) => {
+							e.preventDefault();
+							applyRichFormat("justifyFull")
+						}}
+						onClick={() => setTextAlign("justify")}
 						aria-label="Justify Text"
 						className={`p-1.5 rounded ${
-							isJustified
+							textAlign === "justify"
 								? "bg-[#f4fafe] text-[#0a3d62]"
 								: "text-slate-500 hover:bg-slate-100"
 						}`}
 					>
 						<AlignJustify className="w-4 h-4" />
 					</button>
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								applyRichFormat("justifyCenter")
+							}}
+							onClick={() => setTextAlign("center")}
+							aria-label="Align Center"
+							className={`p-1.5 rounded ${
+								textAlign === "center"
+									? "bg-[#f4fafe] text-[#0a3d62]"
+									: "text-slate-500 hover:bg-slate-100"
+							}`}
+						>
+							<AlignCenter className="w-4 h-4" />
+						</button>
+
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								applyRichFormat("justifyRight")
+							}}
+							onClick={() => setTextAlign("right")}
+							aria-label="Align Right"
+							className={`p-1.5 rounded ${
+								textAlign === "right"
+									? "bg-[#f4fafe] text-[#0a3d62]"
+									: "text-slate-500 hover:bg-slate-100"
+							}`}
+						>
+							<AlignRight className="w-4 h-4" />
+						</button>
+
+
+					</div>
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
@@ -396,6 +636,31 @@ export default function ManuscriptEditor({
 					>
 						Drop Cap: {dropCapsEnabled ? "On" : "Off"}
 					</button>
+					<input  ref={imageInputRef}
+					        type="file"
+					        accept="image/*"
+					        onChange={handleInsertImageFile}
+					        className='hidden'
+
+					/>
+
+					<button
+						type="button"
+						onClick={() => imageInputRef.current?.click()}
+						title="Insert Diagram or Image"
+						aria-label="Insert Diagram or Image"
+						className="p-1.5 rounded text-slate-600 hover:bg-slate-100 flex items-center gap-1 text-xs font-medium"
+					>
+						<ImagePlus className="w-4 h-4"/>
+					</button>
+
+					<input ref={replaceImageInputRef}
+					       type="file"
+					       accept="image/*"
+					       onChange={handleReplaceSelectedImage}
+					       className='hidden'
+
+					/>
 
 					<select
 						value={trimSize || '6" × 9"'}
@@ -443,8 +708,65 @@ export default function ManuscriptEditor({
 			{/* Isolated Scrollable Page Desk */}
 			<div
 				ref={deskRef}
-				className="flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-8 bg-slate-200/75"
+				onClick={clearSelectedImage}
+				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-8 bg-slate-200/75"
 			>
+				{selectedImage && (
+					<div style={{ top: `${selectedImage.top}px`,
+						left: `${selectedImage.left}px`,
+						transform: "translateX(-50%)",
+
+					}}
+					     onMouseDown={(e) => e.preventDefault()}
+					     className="absolute z-30 bg-slate-900 text-white rounded-lg shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs border border-slate-700"
+					>
+						{(["35%", "60%", "100%"] as const ).map((size) =>(
+							<button key={size} type="button"
+							        onClick={() => handleResizeSelectedImage(size)}
+							        className="px-1.5 py-0.5 rounded hover:bg-slate-700 font-medium tabular-nums"
+
+							>
+								{size}
+							</button>
+						))}
+
+						<span className="h-3.4 w-px bg-slate-700 mx-0.5"/>
+						<button type="button" onClick={() => handleAlignSelectedImage("left")}
+						        title="Align Image Left"
+						        className="p-1 rounded hover:bg-slate-700"
+						>
+							<AlignLeft className="w-3.5 h-3.5" />
+						</button>
+						<button type="button" onClick={() => handleAlignSelectedImage("center") }
+						        title="Align Image Left"
+						        className="p-1 rounded hover:bg-slate-700"
+						>
+							<AlignCenter className="w-3.5 h-3.5" />
+						</button>
+
+						<button type="button" onClick={() => handleAlignSelectedImage("right") }
+						        title="Align Image Left"
+						        className="p-1 rounded hover:bg-slate-700"
+						>
+							<AlignRight className="w-3.5 h-3.5" />
+						</button>
+						<span className="h-3.5 w-px bg-slate-700 mx-0.5"/>
+
+						<button type="button"
+						        onClick={() => replaceImageInputRef.current?.click()}
+						        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+						>
+							Replace
+						</button>
+
+						<button type="button"
+						        onClick={handleDeleteSelectedImage}
+						        className="px-2 py-0.5 rounded bg-rose-600/90 hover:bg-rose-600 text-white font-medium"
+						>
+							Delete
+						</button>
+					</div>
+				)}
 				<div
 					style={{
 						transform: `scale(${zoom / 100})`,
@@ -478,6 +800,7 @@ export default function ManuscriptEditor({
 										<span className="truncate max-w-[48%]">{bookTitle}</span>
 									</div>
 
+
 									{isFirstPage && (
 										<header className="flex flex-col gap-0.5 mb-3">
 											<p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
@@ -503,6 +826,17 @@ export default function ManuscriptEditor({
 												el.innerHTML = pageHtml;
 											}
 										}}
+										onClick={(e) => {
+											e.stopPropagation();
+											const target = e.target as HTMLElement;
+											if (target.tagName === "IMG") {
+												updateSelectedImagePosition(target as HTMLImageElement, idx);
+											} else {
+												clearSelectedImage();
+											}
+										}}
+
+										onPaste={(e) => handlePaste(e, idx)}
 										contentEditable
 										suppressContentEditableWarning
 										role="textbox"
@@ -526,8 +860,8 @@ export default function ManuscriptEditor({
 												? "Begin typing or upload a manuscript..."
 												: ""
 										}
-										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 ${
-											isJustified ? "text-justify" : "text-left"
+										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
+											ALIGN_CLASS_MAP[textAlign]
 										} ${
 											isFirstPage && dropCapsEnabled
 												? "first-letter:text-4xl first-letter:font-bold first-letter:text-[#0a3d62] first-letter:mr-1"

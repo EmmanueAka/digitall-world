@@ -116,7 +116,7 @@ body {
     color: var(--foreground);
 }
 
-/* --- UTILITY GLASS PANELS & REUSABLE STYLES --- */
+/* --- utility GLASS PANELS & REUSABLE STYLES --- */
 .glass-panel {
     background: rgba(255, 255, 255, 0.3);
     backdrop-filter: blur(20px);

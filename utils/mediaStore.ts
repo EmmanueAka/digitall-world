@@ -1,0 +1,132 @@
+const DB_NAME = "digitall_book_studio_db";
+const ASSET_STORE = "media_assets";
+const PROJECT_STORE = "projects";
+const DB_VERSION = 2;
+
+export interface MediaAssetRecord {
+	id: string;
+	blob: Blob;
+	mimeType: string;
+	width: number;
+	height: number;
+	createdAt: number;
+}
+
+const objectUrlCache = new Map<string, string>();
+
+function openStudioDB(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const req = indexedDB.open(DB_NAME, DB_VERSION);
+		req.onupgradeneeded = () => {
+			const db = req.result;
+			if (!db.objectStoreNames.contains(PROJECT_STORE)) {
+				db.createObjectStore(PROJECT_STORE);
+			}
+			if (!db.objectStoreNames.contains(ASSET_STORE)) {
+				db.createObjectStore(ASSET_STORE, { keyPath: "id" });
+			}
+		};
+		req.onsuccess = () => resolve(req.result);
+		req.onerror = () => reject(req.error);
+	});
+}
+
+/**
+ * Downscales oversized images (max 900px) and compresses to lightweight WebP (~70-85% smaller).
+ */
+export async function compressImageToBlob(
+	source: Blob | HTMLCanvasElement,
+	maxDim = 900,
+	quality = 0.82
+): Promise<{ blob: Blob; width: number; height: number }> {
+	const canvas = document.createElement("canvas");
+	const ctx = canvas.getContext("2d")!;
+
+	if (source instanceof HTMLCanvasElement) {
+		const scale = Math.min(1, maxDim / Math.max(source.width, source.height));
+		canvas.width = Math.round(source.width * scale);
+		canvas.height = Math.round(source.height * scale);
+		ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+	} else {
+		const bitmap = await createImageBitmap(source);
+		const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+		canvas.width = Math.round(bitmap.width * scale);
+		canvas.height = Math.round(bitmap.height * scale);
+		ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+		bitmap.close();
+	}
+
+	const blob = await new Promise<Blob>((resolve) => {
+		canvas.toBlob(
+			(b) => resolve(b || new Blob()),
+			"image/webp",
+			quality
+		);
+	});
+
+	return { blob, width: canvas.width, height: canvas.height };
+}
+
+/**
+ * Saves a compressed image Blob to IndexedDB and returns a fast blob: URL + mediaId.
+ */
+export async function storeMediaAsset(
+	source: Blob | HTMLCanvasElement
+): Promise<{ mediaId: string; objectUrl: string }> {
+	const { blob, width, height } = await compressImageToBlob(source);
+	const mediaId = `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+	const db = await openStudioDB();
+	await new Promise<void>((resolve, reject) => {
+		const tx = db.transaction(ASSET_STORE, "readwrite");
+		tx.objectStore(ASSET_STORE).put({
+			id: mediaId,
+			blob,
+			mimeType: blob.type || "image/webp",
+			width,
+			height,
+			createdAt: Date.now(),
+		} satisfies MediaAssetRecord);
+		tx.oncomplete = () => resolve();
+		tx.onerror = () => reject(tx.error);
+	});
+
+	const objectUrl = URL.createObjectURL(blob);
+	objectUrlCache.set(mediaId, objectUrl);
+	return { mediaId, objectUrl };
+}
+
+/**
+ * Rehydrates all `data-media-id` <img> tags inside saved chapter HTML on page reload.
+ */
+export async function resolveMediaUrlsInHtml(html: string): Promise<string> {
+	if (!html.includes("data-media-id")) return html;
+
+	const db = await openStudioDB();
+	const parser = new DOMParser();
+	const doc = parser.parseFromString(html, "text/html");
+	const imgs = Array.from(doc.querySelectorAll("img[data-media-id]"));
+
+	for (const img of imgs) {
+		const mediaId = img.getAttribute("data-media-id");
+		if (!mediaId) continue;
+
+		let url = objectUrlCache.get(mediaId);
+		if (!url) {
+			const record = await new Promise<MediaAssetRecord | undefined>((resolve) => {
+				const tx = db.transaction(ASSET_STORE, "readonly");
+				const req = tx.objectStore(ASSET_STORE).get(mediaId);
+				req.onsuccess = () => resolve(req.result);
+				req.onerror = () => resolve(undefined);
+			});
+			if (record?.blob) {
+				url = URL.createObjectURL(record.blob);
+				objectUrlCache.set(mediaId, url);
+			}
+		}
+
+		if (url) img.setAttribute("src", url);
+	}
+
+	return doc.body.innerHTML;
+}
