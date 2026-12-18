@@ -3,9 +3,9 @@ import Link from "next/link";
 
 const Footer = () => {
 	return (
-		<footer className='h-auto w-full border-t border-gray-400/50 bg-surface-container px-8 mt-24'>
-			<div className='grid grid-cols-2 md:grid-cols-4 mt-24 gap-4'>
-				<div className='mb-16'>
+		<footer className='h-auto w-full border-t border-gray-400/50 bg-surface-container px-4 sm:px-8 mt-12 md:mt-24'>
+			<div className='grid grid-cols-2 md:grid-cols-4 mt-10 md:mt-24 gap-6 md:gap-4'>
+				<div className='mb-8 md:mb-16'>
 					<div className=' rounded-full w-10 h-10 bg-black'>
 						<img src='/digitally-logo.png' className='object-contain'/>
 					</div>

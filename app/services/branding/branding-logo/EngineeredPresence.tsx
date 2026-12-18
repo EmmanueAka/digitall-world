@@ -2,11 +2,11 @@ import React from 'react'
 
 export const EngineeredPresence = () => {
 	return (
-		<section className="w-full flex flex-col gap-10 mt-12 px-16">
+		<section className="w-full flex flex-col gap-8 md:gap-10 mt-12 px-4 sm:px-6 lg:px-16">
 			<div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
 				<div>
 					<span className="font-label-md text-label-md text-primary uppercase tracking-widest">Formal Logomark Typologies</span>
-					<h2 className="font-headline-xl text-headline-xl text-on-background mt-2">Engineered for Cross-Modal
+					<h2 className="font-headline-xl text-3xl sm:text-headline-xl text-on-background mt-2">Engineered for Cross-Modal
 						Presence</h2>
 				</div>
 				<p className="font-body-md text-body-md text-on-surface-variant max-w-md">

@@ -60,12 +60,12 @@ export default function Header() {
 	return (
 		<>
 			<header
-				className={`w-full fixed top-0 left-0 z-50 font-sans px-4 md:px-12 pt-4 transition-all duration-300 ease-in-out ${
+				className={`w-full fixed top-0 left-0 z-50 font-sans px-4 max-[360px]:px-2 md:px-12 pt-4 transition-all duration-300 ease-in-out ${
 					isVisible ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
 				}`}
 			>
 				<div
-					className={`rounded-full border flex flex-row justify-between w-full items-center px-4 md:px-6 py-3 transition-all duration-300 ${
+					className={`rounded-full border flex flex-row justify-between w-full items-center px-4 max-[360px]:px-1 md:px-6 py-3 transition-all duration-300 ${
 						isScrolled
 							? 'bg-surface-bright/80 backdrop-blur-md shadow-lg border-[#6c757d]/20 scale-[0.99]'
 							: 'bg-surface-bright border-[#6c757d]/10 shadow-sm scale-100'

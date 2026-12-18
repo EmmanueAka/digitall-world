@@ -2,7 +2,7 @@ import React from 'react'
 
 const Hero = () => {
 	return (
-		<section className='mt-24 px-12'>
+		<section className='mt-20 md:mt-24 px-4 sm:px-6 lg:px-12'>
 			<div className='w-full h-auto'>
 				<div className='mt-8'/>
 				<div className='flex items-center gap-3 font-semibold text-primary text-sm'>
@@ -11,7 +11,7 @@ const Hero = () => {
 				</div>
 				<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6 mt-8'>
 					<div className='max-w-4xl mx-auto'>
-						<h1 className='text-5xl font-bold font-serif'>Architectural Rigor.
+						<h1 className='text-3xl sm:text-4xl lg:text-5xl font-bold font-serif leading-tight'>Architectural Rigor.
 							Complex Information Design.
 						</h1>
 						<p className='mt-8'>

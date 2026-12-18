@@ -3,12 +3,12 @@ import React from 'react'
 const MobileHero = () => {
 	return (
 		<section
-			className="relative pt-section-gap pb-stack-lg px-margin-desktop md:px-margin-desktop max-w-container-max mx-auto overflow-hidden mesh-bg">
+			className="relative pt-24 md:pt-section-gap pb-stack-lg px-4 sm:px-6 md:px-margin-desktop max-w-container-max mx-auto overflow-hidden mesh-bg">
 			<div className="grid grid-cols-1 md:grid-cols-12 gap-gutter relative z-10 items-center">
 				<div className="md:col-span-6 flex flex-col gap-stack-lg">
 					<span
 						className="font-label-md text-label-md text-primary uppercase tracking-widest border border-outline-variant/30 rounded-full px-4 py-2 self-start bg-surface-container-lowest shadow-sm">Mobile App Development</span>
-					<h1 className="font-semibold font-serif md:font-display-lg text-display-lg-mobile md:text-display-lg text-on-background leading-tight">
+					<h1 className="font-semibold font-serif md:font-display-lg text-3xl sm:text-4xl md:text-display-lg text-on-background leading-tight">
 						Engineering <span className="text-primary">Fluid</span> Mobile Experiences
 					</h1>
 					<p className="font-body-lg text-body-lg text-on-surface-variant max-w-xl">

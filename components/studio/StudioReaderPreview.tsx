@@ -35,7 +35,7 @@ export default function ReaderPreview({
 	return (
 		<div className="flex flex-col flex-1 min-w-0">
 			{/* Toolbar */}
-			<div className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between text-xs">
+			<div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
 				<span className="text-slate-600 font-medium">Bookstore Listing & Reader Proof Mode</span>
 				<button
 					type="button"
@@ -47,8 +47,8 @@ export default function ReaderPreview({
 			</div>
 
 			{/* Preview Card */}
-			<div className="flex-1 p-6 md:p-10 overflow-y-auto flex justify-center items-start">
-				<div className="w-full max-w-[740px] bg-white border border-slate-200 rounded-xl shadow-sm p-8 flex flex-col gap-6">
+			<div className="flex-1 p-3 sm:p-6 md:p-10 overflow-y-auto flex justify-center items-start">
+				<div className="w-full max-w-[740px] bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-8 flex flex-col gap-6">
 					<div className="flex flex-col sm:flex-row gap-6 items-start pb-6 border-b border-slate-200">
 						<div
 							className={`w-40 h-56 rounded-lg shadow-md ${bgClass} text-white p-4 flex flex-col justify-between shrink-0`}

@@ -7,7 +7,7 @@ const PowerCodeBase = () => {
 			<div className='w-12 border-b-3 border-primary'/>
 			<div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
 				<div className='space-y-6 mt-4'>
-					<h3 className='text-4xl font-semibold max-w-[350px]'>The Power of Single- Codebase Engineering</h3>
+					<h3 className='text-2xl sm:text-3xl font-semibold max-w-[350px]'>The Power of Single- Codebase Engineering</h3>
 					<p className='mt-4 max-w-[350px]'>By leveraging advanced frameworks like Flutter and React Native, we architect unified solutions that eliminate redundancies. A single, robust codebase ensures absolute brand consistency, accelerates time-to-market, and simplifies long-term maintenance without compromising native-level performance.</p>
 				</div>
 				<div className='grid grid-cols-1 md:grid-cols-2 gap-3'>

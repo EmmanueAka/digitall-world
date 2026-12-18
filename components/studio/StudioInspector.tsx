@@ -67,7 +67,7 @@ export default function StudioInspector({
 				<button
 					type="button"
 					onClick={() => onSelectTab("ai-edit")}
-					className={`py-3 px-2 text-center border-b-2 transition ${
+					className={`py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs border-b-2 transition ${
 						activeTab === "ai-edit"
 							? "border-[#0a3d62] text-[#0a3d62] bg-white"
 							: "border-transparent text-slate-500 hover:text-slate-800"
@@ -78,7 +78,7 @@ export default function StudioInspector({
 				<button
 					type="button"
 					onClick={() => onSelectTab("typography")}
-					className={`py-3 px-2 text-center border-b-2 transition ${
+					className={`py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs border-b-2 transition ${
 						activeTab === "typography"
 							? "border-[#0a3d62] text-[#0a3d62] bg-white"
 							: "border-transparent text-slate-500 hover:text-slate-800"
@@ -89,7 +89,7 @@ export default function StudioInspector({
 				<button
 					type="button"
 					onClick={() => onSelectTab("cover-studio")}
-					className={`py-3 px-2 text-center border-b-2 transition ${
+					className={`py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs border-b-2 transition ${
 						activeTab === "cover-studio"
 							? "border-[#0a3d62] text-[#0a3d62] bg-white"
 							: "border-transparent text-slate-500 hover:text-slate-800"

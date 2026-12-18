@@ -10,10 +10,10 @@ const FEATURED_CARD = [
 const FeaturedNonFiction = () => {
 	return (
 		<section className='bg-white mt-24'>
-			<div className='px-12'>
-				<div className='flex flex-row justify-between '>
-					<h3 className='font-serif font-semibold text-2xl mt-16'>Featured Non-Fiction</h3>
-					<span className='flex flex-row items-center justify-center gap-2 group  text-sm mt-16'>
+			<div className='px-4 sm:px-6 md:px-12'>
+				<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
+					<h3 className='font-serif font-semibold text-2xl mt-10 sm:mt-16'>Featured Non-Fiction</h3>
+					<span className='flex flex-row items-center gap-2 group text-sm mt-0 sm:mt-16'>
 					<Link href='/portfolio' className='group-hover:text-secondary'>View Full Portfolio</Link>
 					<span className='material-symbols-outlined text-[8px] group-hover:translate-x-1 transition-transform duration-300 hover:text-secondary'>arrow_forward</span>
 				</span>
@@ -21,8 +21,8 @@ const FeaturedNonFiction = () => {
 				<div className='grid grid-cols-1 md:grid-cols-3 lg:grid-cols-3 gap-4 w-full mt-8'>
 					{FEATURED_CARD.map((card, idx) => (
 						<div key={idx} className='flex flex-col items-start  justify-between mb-12'>
-							<div className='group w-full h-full relative overflow-hidden'>
-								<img src={card.img} alt={card.title} className='object-cover w-full h-82 group-hover:scale-105 transition-transform duration-300 ease-in'/>
+							<div className='group w-full aspect-[3/2] relative overflow-hidden'>
+								<img src={card.img} alt={card.title} className='object-cover w-full h-full group-hover:scale-105 transition-transform duration-300 ease-in'/>
 							</div>
 							<p className='font-semibold mt-2 group-hover:text-sky-700'>{card.title}</p>
 							<p className='text-[10px] group-hover:text-sky-700'>{card.sub}</p>

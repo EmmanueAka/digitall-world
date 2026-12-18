@@ -11,8 +11,8 @@ const OurApproach = () => {
 	return (
 		<section className='mt-16 bg-surface-container h-auto border-2 border-outline/30 text-black'>
 			<div></div>
-			<div className='flex flex-col items-center justify-center mt-16 max-w-3xl mx-auto px-8'>
-				<h2 className='text-4xl font-bold'>Our Approach</h2>
+			<div className='flex flex-col items-center justify-center mt-10 md:mt-16 max-w-3xl mx-auto px-4 sm:px-8 text-center'>
+				<h2 className='text-3xl sm:text-4xl font-bold'>Our Approach</h2>
 				<div className='max-w-2xl mx-auto text-sm mt-2 text-gray-500'>The DigitAll World methodology ensures structurally sound, strategically aligned outcomes from day one
 				</div>
 			</div>

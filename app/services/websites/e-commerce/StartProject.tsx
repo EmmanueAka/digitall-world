@@ -4,8 +4,8 @@ import MatrixSection from "@/components/StarsBackground";
 const StartProject = () => {
 	return (
 		<MatrixSection>
-			<div className='w-full h-82 flex flex-col items-center justify-center space-y-5'>
-				<div className='text-2xl text-center text-white font-semibold  mt-8'>
+			<div className='w-full min-h-[280px] px-4 py-10 flex flex-col items-center justify-center gap-5'>
+				<div className='text-xl sm:text-2xl text-center text-white font-semibold max-w-2xl'>
 					Ready to Architect Your Digital Future?
 					<p className='text-center text-sm font-light text-white/70'>Partner with us to build a robust, scalable, and visually compelling digital platform that drives business growth.</p>
 				</div>

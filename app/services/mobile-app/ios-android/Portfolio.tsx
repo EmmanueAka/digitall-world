@@ -7,17 +7,17 @@ const PORTFOLIO_CARD = [
 ]
 const Portfolio = () => {
 	return (
-		<section className='mt-24 bg-white px-12 mx-auto'>
+		<section className='mt-16 md:mt-24 bg-white px-4 sm:px-6 md:px-12 mx-auto'>
 			<div className='flex items-center justify-center flex-col space-y-5'>
 				<h3 className='uppercase text-xs tracking-widest text-center text-primary font-semibold mt-24'>Portfolio</h3>
-				<p className='font-serif font-semibold text-4xl text-center'>Our Published App</p>
+				<p className='font-serif font-semibold text-3xl sm:text-4xl text-center'>Our Published App</p>
 				<p className='max-w-lg text-center'>Experience our engineering firsthand. Download these applications designed and built by our team.</p>
 			</div>
 			<div className='grid grid-cols-1 md:grid-cols-3 gap-8 w-full mt-8'>
 				{PORTFOLIO_CARD.map((card, id) => (
 					<div key={id} className='bg-surface-container-lowest border border-outline-variant/20 rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-shadow duration-300 flex flex-col mb-12'>
 						<div className='h-48 bg-surface-container overflow-hidden relative'>
-							<img src={card.img} alt={card.title}/>
+							<img src={card.img} alt={card.title} className="w-full h-full object-cover"/>
 							<div className='absolute inset-0 bg-gradient-to-t from-surface-container-lowest to-transparent'></div>
 							<div className='absolute bottom-4 left-6 w-16 h-16 bg-white rounded-2xl shadow-md p-2 flex items-center justify-center border border-outline-variant/10'>
 								<span className='material-symbols-outlined text-primary text-4xl'>{card.icon}</span>
@@ -26,9 +26,9 @@ const Portfolio = () => {
 						<div className='p-6 flex flex-col flex-1'>
 							<h3 className='font-headline-md text-headline-md text-on-background mb-2'>{card.title}</h3>
 							<p className='font-body-md text-body-md text-on-surface-variant mb-6 flex-1'>{card.desc}</p>
-							<div className='flex flex-col sm:flex-row gap-3 mt-auto w-16 relative'>
-								<img src={card.img2} alt={card.title} className='rounded-lg'/>
-								<img src={card.img3} alt={card.title} className='rounded-lg'/>
+							<div className='flex flex-wrap gap-3 mt-auto'>
+								<img src={card.img2} alt={`${card.title} app badge`} className='w-28 h-10 object-contain rounded-lg'/>
+								<img src={card.img3} alt={`${card.title} app badge`} className='w-28 h-10 object-contain rounded-lg'/>
 							</div>
 						</div>
 					</div>

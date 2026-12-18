@@ -47,20 +47,20 @@ const projects = [
 
 const Contents = () => {
   return (
-    <div className="min-h-screen bg-[#f6faff] text-[#141d23] antialiased flex flex-col pt-20 px-8">
-      <main className="flex-grow w-full max-w-[1280px] mx-auto px-[64px] py-[32px] mt-16 ">
-        <section className="mb-[120px] pt-[32px]">
+    <div className="min-h-screen bg-[#f6faff] text-[#141d23] antialiased flex flex-col pt-20 px-4 sm:px-6 lg:px-8">
+      <main className="flex-grow w-full max-w-[1280px] mx-auto px-0 sm:px-4 md:px-8 lg:px-16 py-6 md:py-8 mt-8 md:mt-16">
+        <section className="mb-16 md:mb-[120px] pt-4 md:pt-[32px]">
           <div className="max-w-3xl mb-[32px]">
-            <h1 className="font-[Inter] text-[64px] leading-[1.1] tracking-[-0.02em] font-bold text-[#00658d] mb-[16px]">
+            <h1 className="font-[Inter] text-4xl sm:text-5xl lg:text-[64px] leading-[1.1] tracking-[-0.02em] font-bold text-[#00658d] mb-[16px]">
               Our Portfolio
             </h1>
-            <p className="font-[Inter] text-[18px] leading-[1.6] text-[#3e4850]">
+            <p className="font-[Inter] text-base sm:text-[18px] leading-[1.6] text-[#3e4850]">
               Precision in execution, vision in strategy. Explore our curated selection of digital and
               architectural projects that define modern user experiences.
             </p>
           </div>
 
-          <div className="w-full h-[614px] bg-[#e6eff8] border border-[#6c757d]/20 rounded-lg overflow-hidden">
+          <div className="w-full h-64 sm:h-96 lg:h-[614px] bg-[#e6eff8] border border-[#6c757d]/20 rounded-lg overflow-hidden">
             <div
               className="w-full h-full bg-cover bg-center"
               style={{
@@ -90,7 +90,7 @@ const Contents = () => {
           </div>
         </section>
 
-        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[32px] mb-[120px]">
+        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-[32px] mb-16 md:mb-[120px]">
           {projects.map((project) => (
             <div
               key={project.title}
@@ -122,12 +122,12 @@ const Contents = () => {
           ))}
         </section>
 
-        <section className="mb-[120px] border-t border-[#6c757d]/20 pt-[32px]">
+        <section className="mb-16 md:mb-[120px] border-t border-[#6c757d]/20 pt-6 md:pt-[32px]">
           <div className="max-w-4xl mx-auto text-center">
             <span className="material-symbols-outlined text-[48px] text-[#00658d]/20 mb-[16px] block">
               format_quote
             </span>
-            <blockquote className="font-[Inter] text-[32px] leading-[1.3] font-semibold text-[#00658d] mb-[16px]">
+            <blockquote className="font-[Inter] text-xl sm:text-2xl md:text-[32px] leading-[1.3] font-semibold text-[#00658d] mb-[16px]">
               &ldquo;DigitAll World brings a level of architectural precision to digital interfaces that is
               truly rare. Their work isn&apos;t just visually stunning; it&apos;s structurally sound and built
               for scale.&rdquo;
@@ -139,17 +139,17 @@ const Contents = () => {
           </div>
         </section>
 
-        <section className="mb-[120px] bg-[#e0e9f2] border border-[#6c757d]/20 rounded-xl p-[32px] text-center">
-          <h2 className="font-[Inter] text-[40px] leading-[1.2] font-semibold text-[#00658d] mb-[16px] md:text-[64px] md:leading-[1.1] md:tracking-[-0.02em] md:font-bold">
+        <section className="mb-16 md:mb-[120px] bg-[#e0e9f2] border border-[#6c757d]/20 rounded-xl p-5 sm:p-8 text-center">
+          <h2 className="font-[Inter] text-2xl sm:text-3xl lg:text-[40px] leading-[1.2] font-semibold text-[#00658d] mb-[16px] xl:text-[64px] xl:leading-[1.1] xl:tracking-[-0.02em] xl:font-bold">
             Ready to build something iconic?
           </h2>
-          <p className="font-[Inter] text-[18px] leading-[1.6] text-[#3e4850] mb-[32px] max-w-2xl mx-auto">
+          <p className="font-[Inter] text-base sm:text-[18px] leading-[1.6] text-[#3e4850] mb-6 sm:mb-[32px] max-w-2xl mx-auto">
             Partner with us to engineer digital experiences that are as precise in strategy as they are
             visionary in design.
           </p>
           <button
             type="button"
-            className="bg-[#FF6F61] text-white font-[Inter] shimmer-btn text-[14px] font-semibold uppercase px-8 py-4 rounded-lg hover:opacity-90 transition-opacity text-lg"
+            className="bg-[#FF6F61] text-white font-[Inter] shimmer-btn text-sm font-semibold uppercase px-5 sm:px-8 py-3 sm:py-4 rounded-lg hover:opacity-90 transition-opacity sm:text-lg"
           >
             Start a Project
           </button>

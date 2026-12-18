@@ -9,8 +9,8 @@ const FEATURED_CARDS = [
 
 const FeaturedProjects = () => {
 	return (
-		<section className='mt-24 px-12 mb-16'>
-			<div className='font-semibold text-3xl'>
+		<section className='mt-16 md:mt-24 px-4 sm:px-6 lg:px-12 mb-12 md:mb-16'>
+			<div className='font-semibold text-2xl sm:text-3xl'>
 				Featured Web Projects
 			</div>
 			<div className='grid grid-cols-1 md:grid-cols-3 lg:grid-cols-3 gap-4 mt-4'>

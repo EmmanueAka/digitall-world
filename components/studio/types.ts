@@ -186,6 +186,12 @@ export interface PageLayoutConfig {
 	headerLeft: string;
 	headerRight: string;
 	footerText: string;
+	headerFontFamily?: string;
+	headerFontSize?: string;
+	footerFontFamily?: string;
+	footerFontSize?: string;
+	pageNumberFontFamily?: string;
+	pageNumberFontSize?: string;
 	showPageNumbers: boolean;
 	pageNumberStyle: PageNumberStyle;
 	pageNumberFormat: PageNumberFormat;

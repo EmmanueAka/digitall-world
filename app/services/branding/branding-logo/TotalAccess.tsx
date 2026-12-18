@@ -3,10 +3,10 @@ import React from 'react'
 const TotalAccess = () => {
 	return (
 		<section
-			className="w-full flex flex-col gap-10 my-10 p-8 md:p-12 rounded-3xl bg-surface-container-lowest shadow-sm">
+			className="w-full flex flex-col gap-8 md:gap-10 my-8 md:my-10 p-4 sm:p-8 md:p-12 rounded-3xl bg-surface-container-lowest shadow-sm">
 			<div className="flex flex-col gap-2">
 				<span className="font-label-md text-label-md text-primary uppercase tracking-widest">Our Engineering Process</span>
-				<h2 className="font-headline-xl text-headline-xl text-on-background">The 4-Stage Architectural
+				<h2 className="font-headline-xl text-3xl sm:text-headline-xl text-on-background">The 4-Stage Architectural
 					Protocol</h2>
 				<p className="font-body-md text-body-md text-on-surface-variant max-w-xl">
 					A structured, milestone-driven framework that eliminates subjective ambiguity in visual decision

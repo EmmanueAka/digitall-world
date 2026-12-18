@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { useBookProject } from "./hooks/useBookProject";
 import StudioHeader from "./StudioHeader";
 import ChapterSidebar from "./ChapterSideBar";
@@ -17,6 +17,9 @@ interface BookStudioWorkspaceProps {
 export default function BookStudioWorkspace({ projectId }: BookStudioWorkspaceProps) {
 	const studio = useBookProject(projectId);
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	const [mobilePanel, setMobilePanel] = useState<
+		"chapters" | "editor" | "inspector" | "cover" | "preview"
+	>("editor");
 
 	const openFilePicker = () => {
 		fileInputRef.current?.click();
@@ -24,7 +27,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 
 	return (
 		<div
-			className="fixed inset-0 h-screen w-screen overflow-hidden flex flex-col bg-slate-50 text-slate-900 font-sans">
+			className="fixed inset-0 h-dvh w-screen overflow-hidden flex flex-col bg-slate-50 text-slate-900 font-sans">
 			<input
 				ref={fileInputRef}
 				type="file"
@@ -41,7 +44,6 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					studio.triggerSave("Saving...");
 				}}
 				fileName={studio.fileName}
-				saveStatus={studio.saveStatus}
 				isPublishedToStore={studio.isPublishedToStore}
 				workspaceMode={studio.workspaceMode}
 				onSelectWorkspace={(mode, tab) => {
@@ -53,10 +55,41 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				onOpenPublishModal={() => studio.setIsPublishModalOpen(true)}
 			/>
 
+			<nav aria-label="Studio panels" className="lg:hidden grid grid-cols-5 gap-1 border-b border-slate-200 bg-white p-2">
+				{([
+					["chapters", "Chapters"],
+					["editor", "Edit"],
+					["inspector", "Tools"],
+					["cover", "Cover"],
+					["preview", "Preview"],
+				] as const).map(([panel, label]) => (
+					<button
+						key={panel}
+						type="button"
+						aria-pressed={mobilePanel === panel}
+						onClick={() => {
+							setMobilePanel(panel);
+							if (panel === "cover" || panel === "preview") {
+								studio.setWorkspaceMode(panel);
+							} else if (panel === "editor") {
+								studio.setWorkspaceMode("edit");
+							}
+						}}
+						className={`rounded px-1 py-2 text-[10px] font-medium sm:px-2 sm:text-xs ${
+							mobilePanel === panel
+								? "bg-[#0a3d62] text-white"
+								: "bg-slate-100 text-slate-700"
+						}`}
+					>
+						{label}
+					</button>
+				))}
+			</nav>
+
 			{/* Main 3-Column Workspace (Automatically fits between Header & Footer) */}
 			<main className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_340px]">
 				{/* Left Sidebar */}
-				<div className="min-h-0 overflow-y-auto overscroll-contain border-r border-slate-200 bg-white">
+				<div className={`${mobilePanel === "chapters" ? "block" : "hidden"} lg:block min-h-0 overflow-y-auto overscroll-contain border-r border-slate-200 bg-white`}>
 					<ChapterSidebar
 						fileName={studio.fileName}
 						totalWordCount={studio.totalWordCount}
@@ -75,7 +108,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				</div>
 
 				{/* Center Manuscript / Cover / Preview Canvas */}
-				<section className="flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-100/80">
+				<section className={`${["editor", "cover", "preview"].includes(mobilePanel) ? "flex" : "hidden"} lg:flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-100/80`}>
 					{studio.workspaceMode === "edit" && (
 						<ManuscriptEditor
 							key={studio.activeChapter.id}
@@ -84,6 +117,8 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 							trimSize={studio.trimSize}
 							onTrimSizeChange={studio.setTrimSize}
 							estimatedPages={studio.estimatedPages}
+							pageLayout={studio.pageLayout}
+							onUpdatePageLayout={studio.handleUpdatePageLayout}
 							dropCapsEnabled={studio.dropCapsEnabled}
 							onToggleDropCaps={() => studio.setDropCapsEnabled((prev) => !prev)}
 							onUpdateChapter={studio.handleUpdateChapter}
@@ -124,7 +159,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				</section>
 
 				{/* Right Inspector */}
-				<div className="min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6">
+				<div className={`${mobilePanel === "inspector" ? "block" : "hidden"} lg:block min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6`}>
 					<StudioInspector
 						activeTab={studio.inspectorTab}
 						onSelectTab={(tab) => {
@@ -155,9 +190,9 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 
 			{/* Pinned MS Word-Style File Info Status Footer */}
 			<footer
-				className="shrink-0 h-8 px-4 bg-[#0a3d62] text-white/90 border-t border-[#072c47] flex items-center justify-between text-[11px] select-none z-30">
-				<div className="flex items-center gap-3 min-w-0">
-					<span className="font-semibold text-white truncate max-w-[200px]">
+				className="shrink-0 min-h-8 px-3 sm:px-4 py-1 bg-[#0a3d62] text-white/90 border-t border-[#072c47] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[10px] sm:text-[11px] select-none z-30">
+				<div className="flex flex-wrap items-center gap-x-2 min-w-0">
+					<span className="font-semibold text-white truncate max-w-[120px] sm:max-w-[200px]">
 						{studio.fileName}
 					</span>
 					<span className="text-white/30">|</span>
@@ -168,30 +203,30 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					</span>
 				</div>
 
-				<div className="flex items-center gap-3 tabular-nums shrink-0">
+				<div className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
 					<span>
 						Words:{" "}
 						<strong className="font-semibold text-white">
 							{studio.totalWordCount.toLocaleString()}
 						</strong>
 					</span>
-					<span className="text-white/30">|</span>
+					<span className="hidden sm:inline text-white/30">|</span>
 					<span>
 						Est. Pages:{" "}
 						<strong className="font-semibold text-white">
 							{studio.estimatedPages}
 						</strong>
 					</span>
-					<span className="text-white/30">|</span>
+					<span className="hidden sm:inline text-white/30">|</span>
 					<span>
 						Trim: <strong className="font-semibold text-white">{studio.trimSize}</strong>
 					</span>
-					<span className="text-white/30">|</span>
+					<span className="hidden sm:inline text-white/30">|</span>
 					<span>
 						Paper: <strong
 						className="font-semibold text-white">{studio.paperStock}</strong> ({studio.spineWidth}&quot; spine)
 					</span>
-					<span className="text-white/30">|</span>
+					<span className="hidden sm:inline text-white/30">|</span>
 					<span className="flex items-center gap-1.5">
 						<span
 							className={`w-2 h-2 rounded-full ${

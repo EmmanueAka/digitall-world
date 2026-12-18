@@ -9,13 +9,13 @@ const METHOD_CARDS = [
 
 const DesignMethodology = () => {
 	return (
-		<section className='mt-24 px-12'>
-			<div className='mt-12'>
-				<h2 className='text-4xl font-semibold font-serif'>Design Methodology</h2>
+		<section className='mt-16 md:mt-24 px-4 sm:px-8 lg:px-12'>
+			<div className='mt-8 md:mt-12'>
+				<h2 className='text-3xl sm:text-4xl font-semibold font-serif'>Design Methodology</h2>
 				<div className='border-b border-gray-300/30 mt-8'/>
-				<div className='px-8 grid grid-cols-1 md:grid-cols-2 gap-2 mt-12'>
+				<div className='px-0 sm:px-4 md:px-8 grid grid-cols-1 md:grid-cols-2 gap-3 mt-8 md:mt-12'>
 					{METHOD_CARDS.map((item, idx) => (
-						<div key={idx} className='bg-white p-6 border-gray-300/30 border'>
+						<div key={idx} className='bg-white p-4 sm:p-6 border-gray-300/30 border'>
 							<h3 className='font-semibold text-2xl text-secondary'>{item.title}</h3>
 							<p className='text-gray-600 mt-2'>{item.desc}</p>
 						</div>

@@ -48,6 +48,8 @@ type RichCommand =
 	| "justifyRight"
 	| "justifyFull";
 
+type FormatTarget = "body" | "header" | "footer" | "pageNumber";
+
 const BASE_FONT_SIZE = 15.5;
 const BASE_LINE_HEIGHT = Math.round(BASE_FONT_SIZE * 1.62);
 
@@ -145,6 +147,7 @@ export default function ManuscriptEditor({
 
 	const [fontOptions, setFontOptions] = useState<BookFontOption[]>(BOOK_GOOGLE_FONTS);
 	const [selectedFontName, setSelectedFontName] = useState<string>("Lora");
+	const [formatTarget, setFormatTarget] = useState<FormatTarget>("body");
 
 	const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const cardRefs = useRef<(HTMLElement | null)[]>([]);
@@ -176,6 +179,19 @@ export default function ManuscriptEditor({
 	const headerFooterReserve = 76;
 	const titleBlockReserve = 72;
 
+	useEffect(() => {
+		const fitPageToPhone = () => {
+			if (window.innerWidth >= 640 || !deskRef.current) return;
+			const availableWidth = deskRef.current.clientWidth - 24;
+			const fitZoom = Math.floor((availableWidth / pageGeo.widthPx) * 100);
+			setZoom(Math.max(40, Math.min(70, fitZoom)));
+		};
+
+		fitPageToPhone();
+		window.addEventListener("resize", fitPageToPhone);
+		return () => window.removeEventListener("resize", fitPageToPhone);
+	}, [pageGeo.widthPx]);
+
 	const updateLayout = (updates: Partial<PageLayoutConfig>) => {
 		onUpdatePageLayout?.(updates);
 	}
@@ -190,6 +206,10 @@ export default function ManuscriptEditor({
 		pageNumberPosition: "footer-center",
 		hideNumberOnFirstPage: false,
 	};
+	const fontSizePresets =
+		formatTarget === "body"
+			? [12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36]
+			: [8, 9, 10, 11, 12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36];
 
 	useEffect(() => {
 		const handleClickOutside = (e: MouseEvent) => {
@@ -249,6 +269,32 @@ export default function ManuscriptEditor({
 		});
 	};
 
+	const syncFontControls = (element: HTMLElement) => {
+		const computed = window.getComputedStyle(element);
+		const parsedSize = parseFloat(computed.fontSize);
+		if (!Number.isNaN(parsedSize)) {
+			setFontSize(Number(parsedSize.toFixed(1)));
+		}
+
+		const primaryFont = computed.fontFamily
+			.split(",")[0]
+			?.replace(/['"]/g, "")
+			.trim();
+		if (!primaryFont) return;
+
+		const matched = fontOptions.find((font) => {
+			const optionFont = font.cssFamily
+				.split(",")[0]
+				.replace(/['"]/g, "")
+				.trim();
+			return (
+				font.name.toLowerCase() === primaryFont.toLowerCase() ||
+				optionFont.toLowerCase() === primaryFont.toLowerCase()
+			);
+		});
+		if (matched) setSelectedFontName(matched.name);
+	};
+
 	const captureSelection = (pageIdx: number) => {
 		const el = pageRefs.current[pageIdx];
 		const selection = window.getSelection();
@@ -270,25 +316,27 @@ export default function ManuscriptEditor({
 				: (range.startContainer as HTMLElement);
 
 		if (anchorNode && el.contains(anchorNode)) {
-			const computed = window.getComputedStyle(anchorNode);
-			const parsedSize = parseFloat(computed.fontSize);
-			if (!Number.isNaN(parsedSize)) {
-				setFontSize(Number(parsedSize.toFixed(1)));
-			}
-			const primaryFont = computed.fontFamily
-				.split(",")[0]
-				?.replace(/['"]/g, "")
-				.trim();
-			if (primaryFont) {
-				const matched = fontOptions.find(
-					(f) => f.name.toLowerCase() === primaryFont.toLowerCase()
-				);
-				if (matched) setSelectedFontName(matched.name);
-			}
+			syncFontControls(anchorNode);
 		}
 	};
 
 	const applySelectionStyle = (styles: { fontFamily?: string; fontSize?: string }) => {
+		if (formatTarget !== "body") {
+			const layoutUpdates: Partial<PageLayoutConfig> = {};
+			if (formatTarget === "header") {
+				if (styles.fontFamily) layoutUpdates.headerFontFamily = styles.fontFamily;
+				if (styles.fontSize) layoutUpdates.headerFontSize = styles.fontSize;
+			} else if (formatTarget === "footer") {
+				if (styles.fontFamily) layoutUpdates.footerFontFamily = styles.fontFamily;
+				if (styles.fontSize) layoutUpdates.footerFontSize = styles.fontSize;
+			} else {
+				if (styles.fontFamily) layoutUpdates.pageNumberFontFamily = styles.fontFamily;
+				if (styles.fontSize) layoutUpdates.pageNumberFontSize = styles.fontSize;
+			}
+			updateLayout(layoutUpdates);
+			return;
+		}
+
 		const saved = savedSelectionRef.current;
 		const pageIdx = saved ? saved.pageIdx : activePageIdxRef.current;
 		const el = pageRefs.current[pageIdx];
@@ -590,18 +638,55 @@ export default function ManuscriptEditor({
 
 			{/* Rich Formatting & Layout Toolbar */}
 			<div className="shrink-0 z-20 bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-				<select
-					value={trimSize || '6" × 9"'}
-					onChange={(e) => onTrimSizeChange?.(e.target.value as TrimSize)}
-					aria-label="Select Book Trim Size"
-					className="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
-				>
-					{TRIM_SIZE_OPTIONS.map((opt) => (
-						<option key={opt.value} value={opt.value}>
-							{opt.label}
-						</option>
-					))}
-				</select>
+				<div className="flex flex-wrap items-center gap-2">
+					<select
+						value={trimSize || '6" × 9"'}
+						onChange={(e) => onTrimSizeChange?.(e.target.value as TrimSize)}
+						aria-label="Select Book Trim Size"
+						className="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
+					>
+						{TRIM_SIZE_OPTIONS.map((opt) => (
+							<option key={opt.value} value={opt.value}>
+								{opt.label}
+							</option>
+						))}
+					</select>
+					<span className="h-4 w-px bg-slate-200" />
+					<div className="flex items-center gap-1 text-xs text-slate-500">
+						<button
+							type="button"
+							onClick={() => setZoom((z) => Math.max(window.innerWidth < 640 ? 40 : 70, z - 10))}
+							aria-label="Zoom out"
+							className="p-1 rounded hover:bg-slate-100"
+						>
+							<Minus className="w-3.5 h-3.5" />
+						</button>
+						<span className="font-medium text-slate-700 w-9 text-center tabular-nums">
+							{zoom}%
+						</span>
+						<button
+							type="button"
+							onClick={() => setZoom((z) => Math.min(130, z + 10))}
+							aria-label="Zoom in"
+							className="p-1 rounded hover:bg-slate-100"
+						>
+							<Plus className="w-3.5 h-3.5" />
+						</button>
+					</div>
+					<span className="h-4 w-px bg-slate-200" />
+					<button
+						type="button"
+						onClick={() => setShowHeaderFooterBar((prev) => !prev)}
+						className={`px-2 py-1 rounded text-xs font-medium border transition flex items-center gap-1 whitespace-nowrap ${
+							showHeaderFooterBar
+								? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
+								: "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+						}`}
+					>
+						<FileSpreadsheet className="w-3.5 h-3.5" />
+						Header &amp; Page #
+					</button>
+				</div>
 
 				<div className="flex flex-wrap items-center gap-1">
 					<button
@@ -634,7 +719,9 @@ export default function ManuscriptEditor({
 							onMouseDown={(e) => {
 								e.preventDefault();
 								// Capture current selection right before opening dropdown
-								captureSelection(activePageIdxRef.current);
+								if (formatTarget === "body") {
+									captureSelection(activePageIdxRef.current);
+								}
 								setIsFontMenuOpen((prev) => !prev);
 								setIsSizeMenuOpen(false);
 							}}
@@ -727,7 +814,8 @@ export default function ManuscriptEditor({
 							type="button"
 							onMouseDown={(e) => {
 								e.preventDefault();
-								const nextSize = Number(Math.max(12, fontSize - 0.5).toFixed(1));
+								const minFontSize = formatTarget === "body" ? 12 : 8;
+								const nextSize = Number(Math.max(minFontSize, fontSize - 0.5).toFixed(1));
 								setFontSize(nextSize);
 								applySelectionStyle({ fontSize: `${nextSize}px` });
 							}}
@@ -742,7 +830,9 @@ export default function ManuscriptEditor({
 							type="button"
 							onMouseDown={(e) => {
 								e.preventDefault();
-								captureSelection(activePageIdxRef.current);
+								if (formatTarget === "body") {
+									captureSelection(activePageIdxRef.current);
+								}
 								setIsSizeMenuOpen((prev) => !prev);
 								setIsFontMenuOpen(false);
 							}}
@@ -770,7 +860,7 @@ export default function ManuscriptEditor({
 
 						{isSizeMenuOpen && (
 							<div className="absolute left-0 top-full mt-1 w-24 bg-white border border-slate-200 rounded-lg shadow-xl z-40 max-h-56 overflow-y-auto py-1">
-								{[12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36].map((preset) => (
+								{fontSizePresets.map((preset) => (
 									<button
 										key={preset}
 										type="button"
@@ -903,18 +993,6 @@ export default function ManuscriptEditor({
 						Drop Cap: {dropCapsEnabled ? "On" : "Off"}
 					</button>
 
-					<button type='button'
-					        onClick={() => setShowHeaderFooterBar((prev) => !prev)}
-					        className={`px-2 py-1 rounded text-xs font-medium border transition flex items-center gap-1 ${
-						        showHeaderFooterBar
-							        ? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
-							        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-					        }`}
-					>
-						<FileSpreadsheet className="w-3.5 h-3.5" />
-						Header &amp; Page #
-					</button>
-
 					<input
 						ref={imageInputRef}
 						type="file"
@@ -1027,35 +1105,13 @@ export default function ManuscriptEditor({
 						{pages.length} {pages.length === 1 ? "Page" : "Pages"} (Est.{" "}
 						{estimatedPages})
 					</span>
-					<span className="h-4 w-px bg-slate-200" />
-					<div className="flex items-center gap-1">
-						<button
-							type="button"
-							onClick={() => setZoom((z) => Math.max(70, z - 10))}
-							aria-label="Zoom out"
-							className="p-1 rounded hover:bg-slate-100"
-						>
-							<Minus className="w-3.5 h-3.5" />
-						</button>
-						<span className="font-medium text-slate-700 w-9 text-center tabular-nums">
-							{zoom}%
-						</span>
-						<button
-							type="button"
-							onClick={() => setZoom((z) => Math.min(130, z + 10))}
-							aria-label="Zoom in"
-							className="p-1 rounded hover:bg-slate-100"
-						>
-							<Plus className="w-3.5 h-3.5" />
-						</button>
-					</div>
 				</div>
 			</div>
 			{/* Isolated Scrollable Page Desk */}
 			<div
 				ref={deskRef}
 				onClick={clearSelectedImage}
-				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-8 bg-slate-200/75"
+				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-3 sm:p-8 bg-slate-200/75"
 			>
 				{selectedImage && (
 					<div
@@ -1164,21 +1220,50 @@ export default function ManuscriptEditor({
 											type="text"
 											value={activeLayout.headerLeft}
 											onChange={(e) => updateLayout({ headerLeft: e.target.value })}
+											onFocus={(e) => {
+												setFormatTarget("header");
+												syncFontControls(e.currentTarget);
+											}}
 											placeholder={chapter.title}
 											aria-label="Running Header Left"
+											style={{
+												fontFamily: activeLayout.headerFontFamily,
+												fontSize: activeLayout.headerFontSize,
+											}}
 											className="w-[48%] bg-transparent border-none p-0 text-[11px] text-slate-400 uppercase tracking-widest focus:text-slate-700 focus:outline-none focus:ring-0"
 										/>
 										{displayPageNum && activeLayout.pageNumberPosition === "header-right" ? (
-											<span className="tabular-nums font-medium text-slate-500">
-											{formattedPageNum}
-											</span>
+											<button
+												type="button"
+												aria-label="Format page number"
+												title="Format page number"
+												onClick={(e) => {
+													setFormatTarget("pageNumber");
+													syncFontControls(e.currentTarget);
+												}}
+												style={{
+													fontFamily: activeLayout.pageNumberFontFamily,
+													fontSize: activeLayout.pageNumberFontSize,
+												}}
+												className="tabular-nums font-medium text-slate-500 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0a3d62]"
+											>
+												{formattedPageNum}
+											</button>
 											) : (
 											<input
 												type="text"
 												value={activeLayout.headerRight }
 												onChange={(e) => updateLayout({ headerRight: e.target.value })}
+												onFocus={(e) => {
+													setFormatTarget("header");
+													syncFontControls(e.currentTarget);
+												}}
 												placeholder={bookTitle}
 												aria-label="Running Header Right"
+												style={{
+													fontFamily: activeLayout.headerFontFamily,
+													fontSize: activeLayout.headerFontSize,
+												}}
 												className="w-[48%] bg-transparent border-none p-0 text-right text-[11px] text-slate-400 uppercase tracking-widest focus:text-slate-700 focus:outline-none focus:ring-0"
 											/>
 										)}
@@ -1231,6 +1316,7 @@ export default function ManuscriptEditor({
 										aria-label={`Page ${pageNumber} Editor`}
 										onFocus={() => {
 											activePageIdxRef.current = idx;
+											setFormatTarget("body");
 										}}
 										onInput={(e) =>
 											handlePageHtmlChange(idx, e.currentTarget.innerHTML)
@@ -1259,17 +1345,38 @@ export default function ManuscriptEditor({
 
 								<footer className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-400">
 									{displayPageNum && activeLayout.pageNumberPosition === "footer-left" && (
-										<span className="tabular-nums font-medium text-slate-500 shrink-0">
-							{formattedPageNum}
-									</span>
+										<button
+											type="button"
+											aria-label="Format page number"
+											title="Format page number"
+											onClick={(e) => {
+												setFormatTarget("pageNumber");
+												syncFontControls(e.currentTarget);
+											}}
+											style={{
+												fontFamily: activeLayout.pageNumberFontFamily,
+												fontSize: activeLayout.pageNumberFontSize,
+											}}
+											className="tabular-nums font-medium text-slate-500 shrink-0 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0a3d62]"
+										>
+											{formattedPageNum}
+										</button>
 									)}
 
 									<input
 										type="text"
 										value={activeLayout.footerText}
 										onChange={(e) => updateLayout({ footerText: e.target.value })}
+										onFocus={(e) => {
+											setFormatTarget("footer");
+											syncFontControls(e.currentTarget);
+										}}
 										placeholder="Click to edit running footer..."
 										aria-label="Running Footer Text"
+										style={{
+											fontFamily: activeLayout.footerFontFamily,
+											fontSize: activeLayout.footerFontSize,
+										}}
 										className={`flex-1 bg-transparent border-none p-0 text-[11px] text-slate-400 placeholder:text-slate-300 focus:text-slate-600 focus:outline-none focus:ring-0 ${
 											activeLayout.pageNumberPosition === "footer-center"
 												? "text-left max-w-[35%]"
@@ -1278,15 +1385,41 @@ export default function ManuscriptEditor({
 									/>
 
 									{displayPageNum && activeLayout.pageNumberPosition === "footer-center" && (
-										<span className="tabular-nums font-medium text-slate-500 mx-auto shrink-0">
+										<button
+											type="button"
+											aria-label="Format page number"
+											title="Format page number"
+											onClick={(e) => {
+												setFormatTarget("pageNumber");
+												syncFontControls(e.currentTarget);
+											}}
+											style={{
+												fontFamily: activeLayout.pageNumberFontFamily,
+												fontSize: activeLayout.pageNumberFontSize,
+											}}
+											className="tabular-nums font-medium text-slate-500 mx-auto shrink-0 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0a3d62]"
+										>
 											{formattedPageNum}
-								</span>
+										</button>
 									)}
 
 									{displayPageNum && activeLayout.pageNumberPosition === "footer-right" && (
-										<span className="tabular-nums font-medium text-slate-500 shrink-0">
-									{formattedPageNum}
-									</span>
+										<button
+											type="button"
+											aria-label="Format page number"
+											title="Format page number"
+											onClick={(e) => {
+												setFormatTarget("pageNumber");
+												syncFontControls(e.currentTarget);
+											}}
+											style={{
+												fontFamily: activeLayout.pageNumberFontFamily,
+												fontSize: activeLayout.pageNumberFontSize,
+											}}
+											className="tabular-nums font-medium text-slate-500 shrink-0 bg-transparent border-0 p-0 cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0a3d62]"
+										>
+											{formattedPageNum}
+										</button>
 									)}
 								</footer>
 							</article>

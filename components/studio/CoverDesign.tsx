@@ -50,16 +50,16 @@ export default function CoverDesigner({
 	return (
 		<div className="flex flex-col flex-1 min-w-0">
 			{/* Toolbar */}
-			<div className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between text-xs text-slate-600">
-        <span>
+			<div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-1 text-[10px] sm:text-xs text-slate-600">
+        <span className="min-w-0 break-words">
           Full Wraparound Jacket ({trimSize} Trim + {spineWidth}&quot; Spine + 0.125&quot; Bleed)
         </span>
 				<span className="font-medium text-emerald-700">300 DPI CMYK Print Ready</span>
 			</div>
 
 			{/* Wraparound Jacket Preview */}
-			<div className="flex-1 p-6 md:p-10 overflow-y-auto flex justify-center items-start">
-				<div className="w-full max-w-[820px] bg-white border border-slate-200 rounded-xl shadow-sm p-6 flex flex-col gap-3">
+			<div className="flex-1 p-3 sm:p-6 md:p-10 overflow-y-auto overflow-x-hidden flex justify-center items-start">
+				<div className="w-full max-w-[820px] bg-white border border-slate-200 rounded-xl shadow-sm p-3 sm:p-6 flex flex-col gap-3">
 					<div className="flex justify-between text-xs text-slate-500 px-1">
 						<span>Back Cover ({trimSize})</span>
 						<span>Spine ({spineWidth}&quot;)</span>

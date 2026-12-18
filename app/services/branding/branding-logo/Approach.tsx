@@ -2,10 +2,10 @@ import React from 'react'
 
 const Approach = () => {
 	return (
-		<section className="w-full flex flex-col gap-10 my-16 px-16 mt-8">
+		<section className="w-full flex flex-col gap-8 md:gap-10 my-12 md:my-16 px-4 sm:px-6 lg:px-16 mt-8">
 			<div className="flex flex-col gap-3 max-w-2xl">
 				<span className="font-label-md text-label-md text-primary uppercase tracking-widest">Enterprise Deliverables Portfolio</span>
-				<h2 className="font-headline-xl text-headline-xl text-on-background">No Guesswork. Total Asset
+				<h2 className="font-headline-xl text-3xl sm:text-headline-xl text-on-background">No Guesswork. Total Asset
 					Governance.</h2>
 				<p className="font-body-lg text-body-lg text-on-surface-variant">
 					Every brand engagement produces a comprehensive blueprint: design token hierarchies, multi-format
@@ -16,7 +16,7 @@ const Approach = () => {
 			<div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
 				<div className="lg:col-span-6 rounded-2xl overflow-hidden shadow-sm bg-surface-container-lowest">
 					<img alt="Comprehensive Brand Guidelines and Design Tokens Blueprint on desktop"
-					     className="w-full h-[420px] object-cover"
+					     className="w-full h-64 sm:h-80 lg:h-[420px] object-cover"
 					     src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0HPQpDowXX2OqwNasI-YElZIuv20vcbIyaQ0kg6JDyl8vb5KBZAfWNKjwqd-zwpHVazn1k9tchJGtXIQ0Mw416CdQo1IOnLGt-0DoO0JET7lvbSXNtM_S1FNtt9wmyUHrGJsoZiJHWYoT5bg9BjrD0aTADaHnAhrmfYp6jXy8QkPgtefkX7sTxDDppTUSAxu82aGnx5OyOQ_2o3_3fI_QTUT2-wRQ4mXSFIIdlcc8en4jSHBx0pn9Tw"/>
 				</div>
 				<div className="lg:col-span-6 flex flex-col gap-6">

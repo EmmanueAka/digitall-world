@@ -15,12 +15,12 @@ const STRATEGIC_CARD = [
 
 const CoreCapabilities = () => {
 	return (
-		<section className='px-12 mt-24'>
+		<section className='px-4 sm:px-8 lg:px-12 mt-16 md:mt-24'>
 			<div className='border-b border-gray-300/40'>
-				<h3 className='font-serif font-semibold text-4xl mb-4'>Core Capabilities</h3>
+				<h3 className='font-serif font-semibold text-3xl sm:text-4xl mb-4'>Core Capabilities</h3>
 			</div>
 			<div className=' grid grid-cols-1 md:grid-cols-3 gap-2 group'>
-				<div className='border border-gray-400/20 bg-white p-4 col-span-2 relative w-full h-auto mt-8  '>
+				<div className='border border-gray-400/20 bg-white p-4 col-span-1 md:col-span-2 relative w-full h-auto mt-8'>
 					<div className='flex items-start justify-between '>
 						<div className='p-2 border border-gray-400/20 group-hover:text-shadow-on-primary-fixed-variant '>
 							<span className='material-symbols-outlined text-[68px] text-secondary'>storefront</span>
@@ -59,7 +59,7 @@ const CoreCapabilities = () => {
 				))}
 			</div>
 			<div className='w-full h-auto mt-12 flex items-center justify-center'>
-				<div className='w-full bg-primary/10 flex flex-col p-8 items-start justify-between'>
+				<div className='w-full bg-primary/10 flex flex-col p-4 sm:p-8 items-start justify-between'>
 					<h3 className='font-serif font-semibold text-3xl'>
 						Strategic UX/UI Design
 					</h3>

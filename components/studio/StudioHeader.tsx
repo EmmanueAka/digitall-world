@@ -4,7 +4,6 @@ import React from "react";
 import {
 	ArrowLeft,
 	BookOpen,
-	CheckCircle2,
 	Upload,
 	Sparkles,
 	Store,
@@ -20,7 +19,6 @@ interface StudioHeaderProps {
 	bookTitle: string;
 	onBookTitleChange: (title: string) => void;
 	fileName: string;
-	saveStatus: "Saved" | "Saving..." | "AI Scanning...";
 	isPublishedToStore: boolean;
 	workspaceMode: WorkspaceMode;
 	onSelectWorkspace: (mode: WorkspaceMode, defaultTab?: InspectorTab) => void;
@@ -34,7 +32,6 @@ export default function StudioHeader({
 	                                     bookTitle,
 	                                     onBookTitleChange,
 	                                     fileName,
-	                                     saveStatus,
 	                                     isPublishedToStore,
 	                                     workspaceMode,
 	                                     onSelectWorkspace,
@@ -52,10 +49,10 @@ export default function StudioHeader({
 		}
 	}
 	return (
-		<header className="sticky top-0 z-30 bg-[#0a3d62] text-white border-b border-slate-200 px-6 py-3">
-			<div className="flex items-center justify-between gap-4  ">
+		<header className="sticky top-0 z-30 bg-[#0a3d62] text-white border-b border-slate-200 px-3 sm:px-6 py-2 sm:py-3">
+			<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
 				{/* Left: Back & Editable Project Title */}
-				<div className="flex items-center gap-3 min-w-0">
+				<div className="flex items-center gap-2 sm:gap-3 min-w-0">
 					<button
 						onClick={() => handleBack}
 						className="inline-flex bg-secondary items-center gap-1.5 text-white hover:text-[#0a3d62] transition px-2.5 py-1.5 rounded-md hover:bg-slate-100 shrink-0"
@@ -74,13 +71,8 @@ export default function StudioHeader({
 								aria-label="Book Title"
 								className="font-semibold text-base text-green-400 bg-transparent border-none p-0 focus:ring-0 truncate w-full"
 							/>
-							<div className="flex items-center gap-2 text-xs text-white">
-								<span className="truncate max-w-[160px] ">{fileName}</span>
-								<span>•</span>
-								<span className="inline-flex items-center gap-1 text-gray-300 font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-									{saveStatus}
-                </span>
+							<div className="flex flex-wrap items-center gap-x-2 text-[10px] sm:text-xs text-white">
+								<span className="truncate max-w-[140px] sm:max-w-[160px]">{fileName}</span>
 								{isPublishedToStore && (
 									<>
 										<span>•</span>
@@ -135,7 +127,7 @@ export default function StudioHeader({
 				</div>
 
 				{/* Right: Primary Studio Actions */}
-				<div className="flex items-center gap-2 shrink-0">
+				<div className="flex items-center justify-end gap-2 shrink-0 self-end sm:self-auto">
 					<button
 						type="button"
 						onClick={onUploadClick}
@@ -157,10 +149,13 @@ export default function StudioHeader({
 					<button
 						type="button"
 						onClick={onOpenPublishModal}
-						className="inline-flex cursor-pointer items-center gap-1.5 bg-secondary hover:bg-[#0c4671] text-white rounded-md text-sm font-medium px-4 py-1.5 shadow-sm transition"
+						className="inline-flex cursor-pointer items-center gap-1.5 bg-secondary hover:bg-[#0c4671] text-white rounded-md text-xs sm:text-sm font-medium px-2 sm:px-4 py-1.5 shadow-sm transition"
 					>
 						<Store className="w-4 h-4" />
-						<span>Publish & Export</span>
+						<span>
+							<span className="sm:hidden">Publish</span>
+							<span className="hidden sm:inline">Publish &amp; Export</span>
+						</span>
 					</button>
 				</div>
 			</div>
