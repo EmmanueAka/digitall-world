@@ -1,6 +1,6 @@
 "use client";
 
-import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	AlignLeft,
 	AlignJustify,
@@ -11,15 +11,19 @@ import {
 	Italic,
 	Minus,
 	Plus,
+	ChevronDown,
 	Redo2,
 	Undo2,
-
 } from "lucide-react";
 import { Chapter, TrimSize, TRIM_SIZE_OPTIONS } from "./types";
 import { getPageGeometry } from "@/utils/pageDimension";
-
-import { BOOK_GOOGLE_FONTS, BookFontOption, fetchAllGoogleFonts, loadGoogleFont} from "@/utils/googleFonts";
-import {storeMediaAsset} from "@/utils/mediaStore";
+import {
+	BOOK_GOOGLE_FONTS,
+	BookFontOption,
+	fetchAllGoogleFonts,
+	loadGoogleFont,
+} from "@/utils/googleFonts";
+import { storeMediaAsset } from "@/utils/mediaStore";
 
 interface ManuscriptEditorProps {
 	bookTitle: string;
@@ -32,7 +36,6 @@ interface ManuscriptEditorProps {
 	onUpdateChapter: (id: string, updates: Partial<Chapter>) => void;
 }
 
-
 type RichCommand =
 	| "bold"
 	| "italic"
@@ -41,6 +44,8 @@ type RichCommand =
 	| "justifyRight"
 	| "justifyFull";
 
+const BASE_FONT_SIZE = 15.5;
+const BASE_LINE_HEIGHT = Math.round(BASE_FONT_SIZE * 1.62);
 
 function stripHtml(html: string): string {
 	return html
@@ -59,17 +64,16 @@ function estimateLineUsage(
 	lineHeightPx: number
 ): number {
 	const imageCount = (html.match(/<img\b[^>]*>/gi) || []).length;
-	const imageLineCost = imageCount * Math.ceil(240 / lineHeightPx)
+	const imageLineCost = imageCount * Math.ceil(240 / lineHeightPx);
 
 	const plain = stripHtml(html);
 	const paragraphs = plain.split("\n");
 	const textLines = paragraphs.reduce(
-		(sum, p) => sum + Math.max(1, Math.ceil(p.length /charsPerLine)),
+		(sum, p) => sum + Math.max(1, Math.ceil(p.length / charsPerLine)),
 		0
 	);
 
 	return textLines + imageLineCost;
-
 }
 
 function paginateRichContent(
@@ -97,13 +101,11 @@ function paginateRichContent(
 		if (!token) continue;
 
 		const candidateHtml = currentHtml + token;
-		const candidatePlain = stripHtml(candidateHtml);
-		const paragraphs = candidatePlain.split("\n");
 		const totalWrappedLines = estimateLineUsage(
 			candidateHtml,
 			charsPerLine,
 			lineHeightPx
-			);
+		);
 
 		if (totalWrappedLines > pageLimit && stripHtml(currentHtml).trim().length > 0) {
 			pages.push(currentHtml);
@@ -117,7 +119,6 @@ function paginateRichContent(
 	pages.push(currentHtml);
 	return pages;
 }
-
 export default function ManuscriptEditor({
 	                                         bookTitle,
 	                                         chapter,
@@ -128,37 +129,59 @@ export default function ManuscriptEditor({
 	                                         onTrimSizeChange,
 	                                         onUpdateChapter,
                                          }: ManuscriptEditorProps) {
-
 	const [zoom, setZoom] = useState(100);
-	const [fontSize, setFontSize] = useState(15.5);
+	const [fontSize, setFontSize] = useState(BASE_FONT_SIZE);
 
 	const [undoStack, setUndoStack] = useState<string[]>([]);
 	const [redoStack, setRedoStack] = useState<string[]>([]);
 	const activePageIdxRef = useRef<number>(0);
 
-	const [fontOptions, setFontOptions] = useState<BookFontOption[]>(BOOK_GOOGLE_FONTS)
-	const [selectedFontName, setSelectedFontName] = useState<string>("Lora")
+	const [fontOptions, setFontOptions] = useState<BookFontOption[]>(BOOK_GOOGLE_FONTS);
+	const [selectedFontName, setSelectedFontName] = useState<string>("Lora");
 
 	const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const cardRefs = useRef<(HTMLElement | null)[]>([]);
 	const deskRef = useRef<HTMLDivElement>(null);
 
-	const selectedImgElRef = useRef<HTMLImageElement | null>(null)
+	const selectedImgElRef = useRef<HTMLImageElement | null>(null);
+	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify");
+	const [selectedImage, setSelectedImage] = useState<{
+		pageIdx: number;
+		top: number;
+		left: number;
+	} | null>(null);
 
-	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify")
+	const [isFontMenuOpen, setIsFontMenuOpen] = useState(false)
+	const [fontSearch, setFontSearch] = useState("")
+	const fontDropdownRef = useRef<HTMLDivElement>(null)
 
-
-	const [selectedImage, setSelectedImage] = useState<{ pageIdx: number, top: number; left: number} | null>(null)
+	const [isSizeMenuOpen, setIsSizeMenuOpen] = useState(false)
+	const sizeDropdownRef = useRef<HTMLDivElement>(null)
 
 	const replaceImageInputRef = useRef<HTMLInputElement>(null);
+	const imageInputRef = useRef<HTMLInputElement>(null);
+	const savedSelectionRef = useRef<{ pageIdx: number; range: Range } | null>(null);
 
-	const lineHeightPx = Math.round(fontSize * 1.62);
 	const pageGeo = useMemo(() => getPageGeometry(trimSize), [trimSize]);
-
 	const printableWidth = pageGeo.widthPx - pageGeo.marginX * 2;
 	const headerFooterReserve = 76;
 	const titleBlockReserve = 72;
-	const imageInputRef = useRef<HTMLInputElement>(null)
+
+	useEffect(() => {
+		const handleClickOutside = (e: MouseEvent) => {
+			if(
+				fontDropdownRef.current &&
+				!fontDropdownRef.current.contains(e.target as Node)
+			){
+				setIsFontMenuOpen(false);
+			}
+			if(sizeDropdownRef.current && !sizeDropdownRef.current.contains(e.target as Node)){
+				setIsSizeMenuOpen(false)
+			}
+		}
+		document.addEventListener("mousedown", handleClickOutside);
+		return () => document.removeEventListener("mousedown", handleClickOutside)
+	}, []);
 
 	const insertImageDataUrl = (dataUrl: string, altText = "Diagram", mediaId?: string) => {
 		const pageIdx = activePageIdxRef.current;
@@ -174,14 +197,12 @@ export default function ManuscriptEditor({
 	};
 
 	const clearSelectedImage = () => {
-		if(selectedImgElRef.current) {
+		if (selectedImgElRef.current) {
 			selectedImgElRef.current.style.outline = "none";
 			selectedImgElRef.current = null;
 		}
-
-		setSelectedImage(null)
-	}
-
+		setSelectedImage(null);
+	};
 
 	const updateSelectedImagePosition = (imgEl: HTMLImageElement, pageIdx: number) => {
 		const desk = deskRef.current;
@@ -204,6 +225,102 @@ export default function ManuscriptEditor({
 		});
 	};
 
+	const captureSelection = (pageIdx: number) => {
+		const el = pageRefs.current[pageIdx];
+		const selection = window.getSelection();
+		if (!el || !selection || selection.rangeCount === 0) return;
+
+		const range = selection.getRangeAt(0);
+		if (!el.contains(range.commonAncestorContainer)) return;
+
+		if (!range.collapsed) {
+			savedSelectionRef.current = {
+				pageIdx,
+				range: range.cloneRange(),
+			};
+		}
+
+		const anchorNode =
+			range.startContainer.nodeType === Node.TEXT_NODE
+				? range.startContainer.parentElement
+				: (range.startContainer as HTMLElement);
+
+		if (anchorNode && el.contains(anchorNode)) {
+			const computed = window.getComputedStyle(anchorNode);
+			const parsedSize = parseFloat(computed.fontSize);
+			if (!Number.isNaN(parsedSize)) {
+				setFontSize(Number(parsedSize.toFixed(1)));
+			}
+			const primaryFont = computed.fontFamily
+				.split(",")[0]
+				?.replace(/['"]/g, "")
+				.trim();
+			if (primaryFont) {
+				const matched = fontOptions.find(
+					(f) => f.name.toLowerCase() === primaryFont.toLowerCase()
+				);
+				if (matched) setSelectedFontName(matched.name);
+			}
+		}
+	};
+
+	const applySelectionStyle = (styles: { fontFamily?: string; fontSize?: string }) => {
+		const saved = savedSelectionRef.current;
+		const pageIdx = saved ? saved.pageIdx : activePageIdxRef.current;
+		const el = pageRefs.current[pageIdx];
+		if (!el) return;
+
+		el.focus({ preventScroll: true });
+		const selection = window.getSelection();
+		if (!selection) return;
+
+		if (saved) {
+			selection.removeAllRanges();
+			selection.addRange(saved.range);
+		}
+
+		if (selection.rangeCount === 0 || selection.getRangeAt(0).collapsed) return;
+
+		if (styles.fontFamily) {
+			document.execCommand("fontName", false, styles.fontFamily);
+		}
+
+		if (styles.fontSize) {
+			document.execCommand("fontSize", false, "7");
+			const createdSpans: HTMLSpanElement[] = [];
+
+			el.querySelectorAll('font[size="7"]').forEach((fontEl) => {
+				const span = document.createElement("span");
+				span.style.fontSize = styles.fontSize!;
+				span.style.lineHeight = "1.4";
+				span.innerHTML = fontEl.innerHTML;
+
+				span.querySelectorAll<HTMLElement>("[style*='font-size']").forEach((child) => {
+					child.style.fontSize = "";
+				});
+
+				fontEl.replaceWith(span);
+				createdSpans.push(span);
+			});
+
+			if (createdSpans.length > 0) {
+				selection.removeAllRanges();
+				const newRange = document.createRange();
+				newRange.setStartBefore(createdSpans[0]);
+				newRange.setEndAfter(createdSpans[createdSpans.length - 1]);
+				selection.addRange(newRange);
+			}
+		}
+
+		if (selection.rangeCount > 0) {
+			savedSelectionRef.current = {
+				pageIdx,
+				range: selection.getRangeAt(0).cloneRange(),
+			};
+		}
+
+		handlePageHtmlChange(pageIdx, el.innerHTML);
+	};
 	const handleResizeSelectedImage = (widthPercent: string) => {
 		const el = selectedImgElRef.current;
 		if (!selectedImage || !el) return;
@@ -310,7 +427,6 @@ export default function ManuscriptEditor({
 		pageGeo.contentHeightPx - headerFooterReserve
 	);
 
-
 	const ALIGN_CLASS_MAP = {
 		left: "text-left",
 		center: "text-center",
@@ -325,26 +441,25 @@ export default function ManuscriptEditor({
 				printableWidth,
 				page1BodyHeight,
 				nextPagesBodyHeight,
-				fontSize,
-				lineHeightPx
+				BASE_FONT_SIZE,
+				BASE_LINE_HEIGHT
 			),
-		[chapter.content, printableWidth, page1BodyHeight, nextPagesBodyHeight, fontSize, lineHeightPx]
+		[chapter.content, printableWidth, page1BodyHeight, nextPagesBodyHeight]
 	);
 
 	useEffect(() => {
-		loadGoogleFont("Lora")
+		loadGoogleFont("Lora");
 		fetchAllGoogleFonts().then((list) => setFontOptions(list));
 	}, []);
-
-	const activeFontObje = useMemo(
-		() => fontOptions.find((f) => f.name === selectedFontName) || fontOptions[0],
-		[fontOptions, selectedFontName]
-	);
 
 	const handleFontChange = (fontName: string) => {
 		loadGoogleFont(fontName);
 		setSelectedFontName(fontName);
-	}
+		const fontObj = fontOptions.find((f) => f.name === fontName);
+		if (fontObj) {
+			applySelectionStyle({ fontFamily: fontObj.cssFamily });
+		}
+	};
 
 	useLayoutEffect(() => {
 		pages.forEach((pageHtml, idx) => {
@@ -445,11 +560,25 @@ export default function ManuscriptEditor({
 				});
 			}
 		}
-	}
+	};
 	return (
 		<div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+
 			{/* Rich Formatting & Layout Toolbar */}
 			<div className="shrink-0 z-20 bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+				<select
+					value={trimSize || '6" × 9"'}
+					onChange={(e) => onTrimSizeChange?.(e.target.value as TrimSize)}
+					aria-label="Select Book Trim Size"
+					className="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
+				>
+					{TRIM_SIZE_OPTIONS.map((opt) => (
+						<option key={opt.value} value={opt.value}>
+							{opt.label}
+						</option>
+					))}
+				</select>
+
 				<div className="flex flex-wrap items-center gap-1">
 					<button
 						type="button"
@@ -474,55 +603,173 @@ export default function ManuscriptEditor({
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
-					<select
-						value={selectedFontName}
-						onChange={(e) => handleFontChange(e.target.value)}
-						aria-label="Font Family"
-						className="text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
-					>
-						{(["Book Serif", "Modern Sans", "Classic Display", "Monospace"] as const).map(
-							(category) => {
-								const group = fontOptions.filter((f) => f.category === category);
-								if(group.length === 0) return null;
-								return (
-									<optgroup key={category} label={category}>
-										{group.map((f) => (
-											<option key={f.name} value={f.name}>
-												{f.name}
-											</option>
-										))}
-									</optgroup>
-								)
-							}
-						)}
-					</select>
-
-					<div className="flex items-center border border-slate-200 rounded bg-slate-50">
+					{/* MS Word-Style Font Family Dropdown */}
+					<div ref={fontDropdownRef} className="relative">
 						<button
 							type="button"
-							onClick={() => setFontSize((s) => Math.max(12, +(s - 0.5).toFixed(1)))}
+							onMouseDown={(e) => {
+								e.preventDefault();
+								// Capture current selection right before opening dropdown
+								captureSelection(activePageIdxRef.current);
+								setIsFontMenuOpen((prev) => !prev);
+								setIsSizeMenuOpen(false);
+							}}
+							aria-label="Font Family"
+							className="flex items-center justify-between gap-2 min-w-[135px] text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
+						>
+		<span
+			className="truncate max-w-[110px]"
+			style={{
+				fontFamily:
+					fontOptions.find((f) => f.name === selectedFontName)?.cssFamily ||
+					"inherit",
+			}}
+		>
+			{selectedFontName}
+		</span>
+							<ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+						</button>
+
+						{isFontMenuOpen && (
+							<div className="absolute left-0 top-full mt-1 w-60 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
+								{/* Search Input inside Dropdown */}
+								<div className="p-1.5 border-b border-slate-100 bg-slate-50">
+									<input
+										type="text"
+										value={fontSearch}
+										onChange={(e) => setFontSearch(e.target.value)}
+										placeholder="Search fonts..."
+										className="w-full text-xs px-2 py-1 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0a3d62]"
+									/>
+								</div>
+
+								{/* Categorized Font List with Live Typeface Previews */}
+								<div className="max-h-64 overflow-y-auto py-1">
+									{(["Book Serif", "Modern Sans", "Classic Display", "Monospace"] as const).map(
+										(category) => {
+											const group = fontOptions.filter(
+												(f) =>
+													f.category === category &&
+													f.name.toLowerCase().includes(fontSearch.toLowerCase())
+											);
+											if (group.length === 0) return null;
+
+											return (
+												<div key={category} className="mb-1">
+													<div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-slate-50/70">
+														{category}
+													</div>
+													{group.map((f) => {
+														const isSelected = f.name === selectedFontName;
+														return (
+															<button
+																key={f.name}
+																type="button"
+																onMouseEnter={() => loadGoogleFont(f.name)}
+																onMouseDown={(e) => {
+																	e.preventDefault();
+																	handleFontChange(f.name);
+																	setIsFontMenuOpen(false);
+																	setFontSearch("");
+																}}
+																style={{ fontFamily: f.cssFamily }}
+																className={`w-full text-left px-3 py-1.5 text-sm flex items-center justify-between hover:bg-[#f4fafe] transition ${
+																	isSelected
+																		? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
+																		: "text-slate-700"
+																}`}
+															>
+																<span className="truncate">{f.name}</span>
+																{isSelected && (
+																	<span className="text-[10px] font-sans text-[#0a3d62]">
+													✓
+												</span>
+																)}
+															</button>
+														);
+													})}
+												</div>
+											);
+										}
+									)}
+								</div>
+							</div>
+						)}
+					</div>
+
+					{/* MS Word-Style Font Size Stepper + Preset Dropdown */}
+					<div ref={sizeDropdownRef} className="relative flex items-center border border-slate-200 rounded bg-slate-50">
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								const nextSize = Number(Math.max(12, fontSize - 0.5).toFixed(1));
+								setFontSize(nextSize);
+								applySelectionStyle({ fontSize: `${nextSize}px` });
+							}}
 							title="Decrease Font Size"
 							aria-label="Decrease Font Size"
 							className="p-1 text-slate-600 hover:bg-slate-200/60 rounded-l"
 						>
 							<Minus className="w-3 h-3" />
 						</button>
-						<span className="text-[11px] font-semibold text-slate-700 px-1.5 tabular-nums">
-							{fontSize}px
-						</span>
+
 						<button
 							type="button"
-							onClick={() => setFontSize((s) => Math.min(22, +(s + 0.5).toFixed(1)))}
+							onMouseDown={(e) => {
+								e.preventDefault();
+								captureSelection(activePageIdxRef.current);
+								setIsSizeMenuOpen((prev) => !prev);
+								setIsFontMenuOpen(false);
+							}}
+							title="Select Font Size"
+							className="flex items-center gap-0.5 text-[11px] font-semibold text-slate-700 px-1.5 py-0.5 hover:bg-slate-200/50 tabular-nums"
+						>
+							<span>{fontSize}px</span>
+							<ChevronDown className="w-2.5 h-2.5 text-slate-400" />
+						</button>
+
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								const nextSize = Number(Math.min(36, fontSize + 0.5).toFixed(1));
+								setFontSize(nextSize);
+								applySelectionStyle({ fontSize: `${nextSize}px` });
+							}}
 							title="Increase Font Size"
 							aria-label="Increase Font Size"
 							className="p-1 text-slate-600 hover:bg-slate-200/60 rounded-r"
 						>
 							<Plus className="w-3 h-3" />
 						</button>
+
+						{isSizeMenuOpen && (
+							<div className="absolute left-0 top-full mt-1 w-24 bg-white border border-slate-200 rounded-lg shadow-xl z-40 max-h-56 overflow-y-auto py-1">
+								{[12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36].map((preset) => (
+									<button
+										key={preset}
+										type="button"
+										onMouseDown={(e) => {
+											e.preventDefault();
+											setFontSize(preset);
+											applySelectionStyle({ fontSize: `${preset}px` });
+											setIsSizeMenuOpen(false);
+										}}
+										className={`w-full text-left px-3 py-1 text-xs tabular-nums hover:bg-[#f4fafe] ${
+											fontSize === preset
+												? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
+												: "text-slate-700"
+										}`}
+									>
+										{preset}px
+									</button>
+								))}
+							</div>
+						)}
 					</div>
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
-
 
 					<button
 						type="button"
@@ -549,48 +796,46 @@ export default function ManuscriptEditor({
 						<Italic className="w-4 h-4" />
 					</button>
 
-
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
-					<div className='flex items-center gap-0.5'>
-
-					<button
-						type="button"
-						onMouseDown={(e) => {
-							e.preventDefault();
-							applyRichFormat("justifyLeft")
-						}}
-						onClick={() => setTextAlign("left")}
-						aria-label="Align Selection Left"
-						className={`p-1.5 rounded ${
-							textAlign === "left"
-								? "bg-[#f4fafe] text-[#0a3d62]"
-								: "text-slate-500 hover:bg-slate-100"
-						}`}
-					>
-						<AlignLeft className="w-4 h-4" />
-					</button>
-					<button
-						type="button"
-						onMouseDown={(e) => {
-							e.preventDefault();
-							applyRichFormat("justifyFull")
-						}}
-						onClick={() => setTextAlign("justify")}
-						aria-label="Justify Text"
-						className={`p-1.5 rounded ${
-							textAlign === "justify"
-								? "bg-[#f4fafe] text-[#0a3d62]"
-								: "text-slate-500 hover:bg-slate-100"
-						}`}
-					>
-						<AlignJustify className="w-4 h-4" />
-					</button>
+					<div className="flex items-center gap-0.5">
 						<button
 							type="button"
 							onMouseDown={(e) => {
 								e.preventDefault();
-								applyRichFormat("justifyCenter")
+								applyRichFormat("justifyLeft");
+							}}
+							onClick={() => setTextAlign("left")}
+							aria-label="Align Selection Left"
+							className={`p-1.5 rounded ${
+								textAlign === "left"
+									? "bg-[#f4fafe] text-[#0a3d62]"
+									: "text-slate-500 hover:bg-slate-100"
+							}`}
+						>
+							<AlignLeft className="w-4 h-4" />
+						</button>
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								applyRichFormat("justifyFull");
+							}}
+							onClick={() => setTextAlign("justify")}
+							aria-label="Justify Text"
+							className={`p-1.5 rounded ${
+								textAlign === "justify"
+									? "bg-[#f4fafe] text-[#0a3d62]"
+									: "text-slate-500 hover:bg-slate-100"
+							}`}
+						>
+							<AlignJustify className="w-4 h-4" />
+						</button>
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								applyRichFormat("justifyCenter");
 							}}
 							onClick={() => setTextAlign("center")}
 							aria-label="Align Center"
@@ -602,12 +847,11 @@ export default function ManuscriptEditor({
 						>
 							<AlignCenter className="w-4 h-4" />
 						</button>
-
 						<button
 							type="button"
 							onMouseDown={(e) => {
 								e.preventDefault();
-								applyRichFormat("justifyRight")
+								applyRichFormat("justifyRight");
 							}}
 							onClick={() => setTextAlign("right")}
 							aria-label="Align Right"
@@ -619,8 +863,6 @@ export default function ManuscriptEditor({
 						>
 							<AlignRight className="w-4 h-4" />
 						</button>
-
-
 					</div>
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
@@ -636,12 +878,13 @@ export default function ManuscriptEditor({
 					>
 						Drop Cap: {dropCapsEnabled ? "On" : "Off"}
 					</button>
-					<input  ref={imageInputRef}
-					        type="file"
-					        accept="image/*"
-					        onChange={handleInsertImageFile}
-					        className='hidden'
 
+					<input
+						ref={imageInputRef}
+						type="file"
+						accept="image/*"
+						onChange={handleInsertImageFile}
+						className="hidden"
 					/>
 
 					<button
@@ -651,29 +894,18 @@ export default function ManuscriptEditor({
 						aria-label="Insert Diagram or Image"
 						className="p-1.5 rounded text-slate-600 hover:bg-slate-100 flex items-center gap-1 text-xs font-medium"
 					>
-						<ImagePlus className="w-4 h-4"/>
+						<ImagePlus className="w-4 h-4" />
 					</button>
 
-					<input ref={replaceImageInputRef}
-					       type="file"
-					       accept="image/*"
-					       onChange={handleReplaceSelectedImage}
-					       className='hidden'
-
+					<input
+						ref={replaceImageInputRef}
+						type="file"
+						accept="image/*"
+						onChange={handleReplaceSelectedImage}
+						className="hidden"
 					/>
 
-					<select
-						value={trimSize || '6" × 9"'}
-						onChange={(e) => onTrimSizeChange?.(e.target.value as TrimSize)}
-						aria-label="Select Book Trim Size"
-						className="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 px-2 py-1 rounded cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0a3d62]"
-					>
-						{TRIM_SIZE_OPTIONS.map((opt) => (
-							<option key={opt.value} value={opt.value}>
-								{opt.label}
-							</option>
-						))}
-					</select>
+
 				</div>
 
 				<div className="flex items-center gap-2.5 text-xs text-slate-500">
@@ -712,61 +944,70 @@ export default function ManuscriptEditor({
 				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-8 bg-slate-200/75"
 			>
 				{selectedImage && (
-					<div style={{ top: `${selectedImage.top}px`,
-						left: `${selectedImage.left}px`,
-						transform: "translateX(-50%)",
-
-					}}
-					     onMouseDown={(e) => e.preventDefault()}
-					     className="absolute z-30 bg-slate-900 text-white rounded-lg shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs border border-slate-700"
+					<div
+						style={{
+							top: `${selectedImage.top}px`,
+							left: `${selectedImage.left}px`,
+							transform: "translateX(-50%)",
+						}}
+						onMouseDown={(e) => e.preventDefault()}
+						className="absolute z-30 bg-slate-900 text-white rounded-lg shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs border border-slate-700"
 					>
-						{(["35%", "60%", "100%"] as const ).map((size) =>(
-							<button key={size} type="button"
-							        onClick={() => handleResizeSelectedImage(size)}
-							        className="px-1.5 py-0.5 rounded hover:bg-slate-700 font-medium tabular-nums"
-
+						{(["35%", "60%", "100%"] as const).map((size) => (
+							<button
+								key={size}
+								type="button"
+								onClick={() => handleResizeSelectedImage(size)}
+								className="px-1.5 py-0.5 rounded hover:bg-slate-700 font-medium tabular-nums"
 							>
 								{size}
 							</button>
 						))}
 
-						<span className="h-3.4 w-px bg-slate-700 mx-0.5"/>
-						<button type="button" onClick={() => handleAlignSelectedImage("left")}
-						        title="Align Image Left"
-						        className="p-1 rounded hover:bg-slate-700"
+						<span className="h-3.5 w-px bg-slate-700 mx-0.5" />
+						<button
+							type="button"
+							onClick={() => handleAlignSelectedImage("left")}
+							title="Align Image Left"
+							className="p-1 rounded hover:bg-slate-700"
 						>
 							<AlignLeft className="w-3.5 h-3.5" />
 						</button>
-						<button type="button" onClick={() => handleAlignSelectedImage("center") }
-						        title="Align Image Left"
-						        className="p-1 rounded hover:bg-slate-700"
+						<button
+							type="button"
+							onClick={() => handleAlignSelectedImage("center")}
+							title="Align Image Center"
+							className="p-1 rounded hover:bg-slate-700"
 						>
 							<AlignCenter className="w-3.5 h-3.5" />
 						</button>
-
-						<button type="button" onClick={() => handleAlignSelectedImage("right") }
-						        title="Align Image Left"
-						        className="p-1 rounded hover:bg-slate-700"
+						<button
+							type="button"
+							onClick={() => handleAlignSelectedImage("right")}
+							title="Align Image Right"
+							className="p-1 rounded hover:bg-slate-700"
 						>
 							<AlignRight className="w-3.5 h-3.5" />
 						</button>
-						<span className="h-3.5 w-px bg-slate-700 mx-0.5"/>
 
-						<button type="button"
-						        onClick={() => replaceImageInputRef.current?.click()}
-						        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+						<span className="h-3.5 w-px bg-slate-700 mx-0.5" />
+						<button
+							type="button"
+							onClick={() => replaceImageInputRef.current?.click()}
+							className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
 						>
 							Replace
 						</button>
-
-						<button type="button"
-						        onClick={handleDeleteSelectedImage}
-						        className="px-2 py-0.5 rounded bg-rose-600/90 hover:bg-rose-600 text-white font-medium"
+						<button
+							type="button"
+							onClick={handleDeleteSelectedImage}
+							className="px-2 py-0.5 rounded bg-rose-600/90 hover:bg-rose-600 text-white font-medium"
 						>
 							Delete
 						</button>
 					</div>
 				)}
+
 				<div
 					style={{
 						transform: `scale(${zoom / 100})`,
@@ -800,7 +1041,6 @@ export default function ManuscriptEditor({
 										<span className="truncate max-w-[48%]">{bookTitle}</span>
 									</div>
 
-
 									{isFirstPage && (
 										<header className="flex flex-col gap-0.5 mb-3">
 											<p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
@@ -826,16 +1066,20 @@ export default function ManuscriptEditor({
 												el.innerHTML = pageHtml;
 											}
 										}}
+										onMouseUp={() => captureSelection(idx)}
+										onKeyUp={() => captureSelection(idx)}
 										onClick={(e) => {
 											e.stopPropagation();
 											const target = e.target as HTMLElement;
 											if (target.tagName === "IMG") {
-												updateSelectedImagePosition(target as HTMLImageElement, idx);
+												updateSelectedImagePosition(
+													target as HTMLImageElement,
+													idx
+												);
 											} else {
 												clearSelectedImage();
 											}
 										}}
-
 										onPaste={(e) => handlePaste(e, idx)}
 										contentEditable
 										suppressContentEditableWarning
@@ -851,9 +1095,9 @@ export default function ManuscriptEditor({
 										onKeyDown={(e) => handlePageKeyDown(e, idx)}
 										style={{
 											height: `${bodyHeight}px`,
-											fontSize: `${fontSize}px`,
-											lineHeight: `${lineHeightPx}px`,
-											fontFamily: activeFontObje.cssFamily,
+											fontSize: `${BASE_FONT_SIZE}px`,
+											lineHeight: `${BASE_LINE_HEIGHT}px`,
+											fontFamily: "'Lora', Georgia, serif",
 										}}
 										data-placeholder={
 											isFirstPage
