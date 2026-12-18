@@ -9,11 +9,14 @@ import {
 	INITIAL_SUGGESTIONS,
 	InspectorTab,
 	PaperStock,
+	PageLayoutConfig,
 	TrimSize,
 	WorkspaceMode,
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import { parseManuscriptFile, splitIntoChapters } from "@/utils/documentParser";
+import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
+
 
 export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
@@ -33,6 +36,19 @@ export function useBookProject(projectId: string) {
 	const [paperStock, setPaperStock] = useState<PaperStock>("60# Cream");
 
 	const [suggestions, setSuggestions] = useState<AISuggestion[]>(INITIAL_SUGGESTIONS);
+
+	//pagination
+	const [pageLayout, setPageLayout] = useState<PageLayoutConfig>({
+		headerLeft: "", // Blank defaults to active chapter.title
+		headerRight: "", // Blank defaults to bookTitle
+		footerText: "",
+		showPageNumbers: true,
+		pageNumberStyle: "numeric",
+		pageNumberFormat: "number-only",
+		pageNumberPosition: "footer-center",
+		hideNumberOnFirstPage: false,
+	});
+
 
 	const [coverTheme, setCoverTheme] = useState<CoverThemeKey>("navy-amber");
 	const [backBlurb, setBackBlurb] = useState(
@@ -80,13 +96,19 @@ export function useBookProject(projectId: string) {
 		let isMounted = true;
 
 		loadProjectFromDB<Record<string, any>>(storageKey)
-			.then((saved) => {
+			.then(async (saved) => {
 				if (!isMounted || !saved) return;
 				if (saved.bookTitle) setBookTitle(saved.bookTitle);
 				if (saved.subtitle) setSubtitle(saved.subtitle);
 				if (saved.fileName) setFileName(saved.fileName);
 				if (Array.isArray(saved.chapters) && saved.chapters.length > 0) {
-					setChapters(saved.chapters);
+					const hydratedChapters = await Promise.all(
+						saved.chapters.map(async (ch: Chapter) => ({
+							...ch,
+							content: await resolveMediaUrlsInHtml(ch.content),
+						}))
+					);
+					if (isMounted) setChapters(hydratedChapters);
 				}
 				if (saved.activeChapterId) setActiveChapterId(saved.activeChapterId);
 				if (typeof saved.dropCapsEnabled === "boolean") {
@@ -94,6 +116,7 @@ export function useBookProject(projectId: string) {
 				}
 				if (saved.trimSize) setTrimSize(saved.trimSize);
 				if (saved.paperStock) setPaperStock(saved.paperStock);
+				if (saved.pageLayout) setPageLayout(saved.pageLayout);
 				if (saved.coverTheme) setCoverTheme(saved.coverTheme);
 				if (saved.backBlurb) setBackBlurb(saved.backBlurb);
 				if (saved.authorName) setAuthorName(saved.authorName);
@@ -114,6 +137,7 @@ export function useBookProject(projectId: string) {
 			isMounted = false;
 		};
 	}, [storageKey]);
+
 
 // 2. Debounced persistence to IndexedDB 1s after user stops editing
 	useEffect(() => {
@@ -137,6 +161,7 @@ export function useBookProject(projectId: string) {
 				dropCapsEnabled,
 				trimSize,
 				paperStock,
+				pageLayout,
 				coverTheme,
 				backBlurb,
 				authorName,
@@ -167,6 +192,7 @@ export function useBookProject(projectId: string) {
 		dropCapsEnabled,
 		trimSize,
 		paperStock,
+		pageLayout,
 		coverTheme,
 		backBlurb,
 		authorName,
@@ -261,6 +287,10 @@ export function useBookProject(projectId: string) {
 		URL.revokeObjectURL(url);
 	};
 
+	const handleUpdatePageLayout = (updates: Partial<PageLayoutConfig>) =>{
+		setPageLayout((prev) => ({...prev, ...updates}));
+	}
+
 	return {
 		workspaceMode,
 		setWorkspaceMode,
@@ -280,8 +310,10 @@ export function useBookProject(projectId: string) {
 		setDropCapsEnabled,
 		trimSize,
 		setTrimSize,
+		pageLayout,
 		paperStock,
 		setPaperStock,
+		handleUpdatePageLayout,
 		suggestions,
 		coverTheme,
 		setCoverTheme,

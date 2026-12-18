@@ -15,6 +15,9 @@ export type TrimSize =
 	| '8" × 10"'      // Illustrated / Cookbook / Children's
 	| '8.27" × 11.69"'// A4 International Document / Workbook
 	| '8.5" × 11"';   // US Letter Workbook / Reference
+export type PageNumberStyle = "numeric" | "roman" | "roman-lower";
+export type PageNumberFormat = "number-only" | "page-x" | "page-x-of-y" | "dash-x-dash";
+export type PageNumberPosition = "footer-center" | "footer-right" | "footer-left" | "header-right";
 
 export interface Chapter {
 	id: string;
@@ -178,3 +181,14 @@ export const TRIM_SIZE_OPTIONS: TrimSizeMeta[] = [
 		description: "Standard ISO A4 manuscript & manual",
 	},
 ];
+
+export interface PageLayoutConfig {
+	headerLeft: string;
+	headerRight: string;
+	footerText: string;
+	showPageNumbers: boolean;
+	pageNumberStyle: PageNumberStyle;
+	pageNumberFormat: PageNumberFormat;
+	pageNumberPosition: PageNumberPosition;
+	hideNumberOnFirstPage: boolean;
+}

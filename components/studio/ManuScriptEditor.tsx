@@ -8,6 +8,7 @@ import {
 	AlignRight,
 	Bold,
 	ImagePlus,
+	FileSpreadsheet,
 	Italic,
 	Minus,
 	Plus,
@@ -15,7 +16,7 @@ import {
 	Redo2,
 	Undo2,
 } from "lucide-react";
-import { Chapter, TrimSize, TRIM_SIZE_OPTIONS } from "./types";
+import {Chapter, TrimSize, TRIM_SIZE_OPTIONS, PageLayoutConfig, PageNumberFormat, PageNumberPosition, PageNumberStyle} from "./types";
 import { getPageGeometry } from "@/utils/pageDimension";
 import {
 	BOOK_GOOGLE_FONTS,
@@ -24,6 +25,7 @@ import {
 	loadGoogleFont,
 } from "@/utils/googleFonts";
 import { storeMediaAsset } from "@/utils/mediaStore";
+import {formatPageNumber} from "@/utils/pageNumbering";
 
 interface ManuscriptEditorProps {
 	bookTitle: string;
@@ -31,6 +33,8 @@ interface ManuscriptEditorProps {
 	trimSize?: TrimSize;
 	estimatedPages: number;
 	dropCapsEnabled: boolean;
+	pageLayout?: PageLayoutConfig;
+	onUpdatePageLayout?: (updates: Partial<PageLayoutConfig>) => void;
 	onToggleDropCaps: () => void;
 	onTrimSizeChange?: (size: TrimSize) => void;
 	onUpdateChapter: (id: string, updates: Partial<Chapter>) => void;
@@ -75,6 +79,7 @@ function estimateLineUsage(
 
 	return textLines + imageLineCost;
 }
+
 
 function paginateRichContent(
 	htmlContent: string,
@@ -125,6 +130,8 @@ export default function ManuscriptEditor({
 	                                         trimSize,
 	                                         estimatedPages,
 	                                         dropCapsEnabled,
+	                                         pageLayout,
+	                                         onUpdatePageLayout,
 	                                         onToggleDropCaps,
 	                                         onTrimSizeChange,
 	                                         onUpdateChapter,
@@ -142,6 +149,8 @@ export default function ManuscriptEditor({
 	const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const cardRefs = useRef<(HTMLElement | null)[]>([]);
 	const deskRef = useRef<HTMLDivElement>(null);
+
+	const [showHeaderFooterBar, setShowHeaderFooterBar] = useState(false)
 
 	const selectedImgElRef = useRef<HTMLImageElement | null>(null);
 	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify");
@@ -166,6 +175,21 @@ export default function ManuscriptEditor({
 	const printableWidth = pageGeo.widthPx - pageGeo.marginX * 2;
 	const headerFooterReserve = 76;
 	const titleBlockReserve = 72;
+
+	const updateLayout = (updates: Partial<PageLayoutConfig>) => {
+		onUpdatePageLayout?.(updates);
+	}
+
+	const activeLayout: PageLayoutConfig = pageLayout ?? {
+		headerLeft: "",
+		headerRight: "",
+		footerText: "",
+		showPageNumbers: true,
+		pageNumberStyle: "numeric",
+		pageNumberFormat: "number-only",
+		pageNumberPosition: "footer-center",
+		hideNumberOnFirstPage: false,
+	};
 
 	useEffect(() => {
 		const handleClickOutside = (e: MouseEvent) => {
@@ -879,6 +903,18 @@ export default function ManuscriptEditor({
 						Drop Cap: {dropCapsEnabled ? "On" : "Off"}
 					</button>
 
+					<button type='button'
+					        onClick={() => setShowHeaderFooterBar((prev) => !prev)}
+					        className={`px-2 py-1 rounded text-xs font-medium border transition flex items-center gap-1 ${
+						        showHeaderFooterBar
+							        ? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
+							        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+					        }`}
+					>
+						<FileSpreadsheet className="w-3.5 h-3.5" />
+						Header &amp; Page #
+					</button>
+
 					<input
 						ref={imageInputRef}
 						type="file"
@@ -907,6 +943,84 @@ export default function ManuscriptEditor({
 
 
 				</div>
+				{showHeaderFooterBar && (
+					<div className="shrink-0 z-10 bg-slate-50 border-b border-slate-200 px-4 py-2 flex flex-wrap items-center gap-3 text-xs">
+						<label className="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer">
+							<input
+								type="checkbox"
+								checked={activeLayout.showPageNumbers}
+								onChange={(e) =>
+									updateLayout({ showPageNumbers: e.target.checked })
+								}
+								className="rounded border-slate-300 text-[#0a3d62]"
+							/>
+							Page Numbers
+						</label>
+
+						<select
+							value={activeLayout.pageNumberStyle}
+							disabled={!activeLayout.showPageNumbers}
+							onChange={(e) =>
+								updateLayout({
+									pageNumberStyle: e.target.value as PageNumberStyle,
+								})
+							}
+							aria-label="Page Number Numeral Style"
+							className="bg-white border border-slate-200 rounded px-2 py-1 text-slate-700 disabled:opacity-50"
+						>
+							<option value="numeric">1, 2, 3 (Arabic)</option>
+							<option value="roman">I, II, III (Roman Upper)</option>
+							<option value="roman-lower">i, ii, iii (Roman Lower)</option>
+						</select>
+
+						<select
+							value={activeLayout.pageNumberFormat}
+							disabled={!activeLayout.showPageNumbers}
+							onChange={(e) =>
+								updateLayout({
+									pageNumberFormat: e.target.value as PageNumberFormat,
+								})
+							}
+							aria-label="Page Number Format"
+							className="bg-white border border-slate-200 rounded px-2 py-1 text-slate-700 disabled:opacity-50"
+						>
+							<option value="number-only">1</option>
+							<option value="page-x">Page 1</option>
+							<option value="page-x-of-y">Page 1 of {pages.length}</option>
+							<option value="dash-x-dash">— 1 —</option>
+						</select>
+
+						<select
+							value={activeLayout.pageNumberPosition}
+							disabled={!activeLayout.showPageNumbers}
+							onChange={(e) =>
+								updateLayout({
+									pageNumberPosition: e.target.value as PageNumberPosition,
+								})
+							}
+							aria-label="Page Number Position"
+							className="bg-white border border-slate-200 rounded px-2 py-1 text-slate-700 disabled:opacity-50"
+						>
+							<option value="footer-center">Footer Center</option>
+							<option value="footer-right">Footer Right</option>
+							<option value="footer-left">Footer Left</option>
+							<option value="header-right">Header Right</option>
+						</select>
+
+						<label className="flex items-center gap-1.5 text-slate-600 cursor-pointer">
+							<input
+								type="checkbox"
+								checked={activeLayout.hideNumberOnFirstPage}
+								disabled={!activeLayout.showPageNumbers}
+								onChange={(e) =>
+									updateLayout({ hideNumberOnFirstPage: e.target.checked })
+								}
+								className="rounded border-slate-300 text-[#0a3d62]"
+							/>
+							Hide on Page 1
+						</label>
+					</div>
+				)}
 
 				<div className="flex items-center gap-2.5 text-xs text-slate-500">
 					<span className="tabular-nums">
@@ -1014,13 +1128,22 @@ export default function ManuscriptEditor({
 						transformOrigin: "top center",
 					}}
 					className="flex flex-col items-center gap-7 pb-16"
-				>
+					>
 					{pages.map((pageHtml, idx) => {
 						const pageNumber = idx + 1;
 						const isFirstPage = idx === 0;
 						const bodyHeight = isFirstPage
 							? page1BodyHeight
 							: nextPagesBodyHeight;
+
+						const displayPageNum = activeLayout.showPageNumbers && !(isFirstPage && activeLayout.hideNumberOnFirstPage);
+
+						const formattedPageNum = formatPageNumber(
+							pageNumber,
+							pages.length,
+							activeLayout.pageNumberStyle,
+							activeLayout.pageNumberFormat
+						)
 
 						return (
 							<article
@@ -1034,11 +1157,31 @@ export default function ManuscriptEditor({
 									padding: `${pageGeo.marginY}px ${pageGeo.marginX}px`,
 								}}
 								className="shrink-0 bg-white border border-slate-300/90 shadow-md rounded-[3px] flex flex-col justify-between overflow-hidden"
-							>
+								>
 								<div className="flex flex-col">
-									<div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-4 text-[11px] text-slate-400 uppercase tracking-widest">
-										<span className="truncate max-w-[48%]">{chapter.title}</span>
-										<span className="truncate max-w-[48%]">{bookTitle}</span>
+									<div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 mb-4 text-[11px] text-slate-400 uppercase tracking-widest">
+										<input
+											type="text"
+											value={activeLayout.headerLeft}
+											onChange={(e) => updateLayout({ headerLeft: e.target.value })}
+											placeholder={chapter.title}
+											aria-label="Running Header Left"
+											className="w-[48%] bg-transparent border-none p-0 text-[11px] text-slate-400 uppercase tracking-widest focus:text-slate-700 focus:outline-none focus:ring-0"
+										/>
+										{displayPageNum && activeLayout.pageNumberPosition === "header-right" ? (
+											<span className="tabular-nums font-medium text-slate-500">
+											{formattedPageNum}
+											</span>
+											) : (
+											<input
+												type="text"
+												value={activeLayout.headerRight }
+												onChange={(e) => updateLayout({ headerRight: e.target.value })}
+												placeholder={bookTitle}
+												aria-label="Running Header Right"
+												className="w-[48%] bg-transparent border-none p-0 text-right text-[11px] text-slate-400 uppercase tracking-widest focus:text-slate-700 focus:outline-none focus:ring-0"
+											/>
+										)}
 									</div>
 
 									{isFirstPage && (
@@ -1114,8 +1257,37 @@ export default function ManuscriptEditor({
 									/>
 								</div>
 
-								<footer className="pt-2 border-t border-slate-100 text-center text-xs text-slate-400 tabular-nums">
-									{pageNumber}
+								<footer className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-400">
+									{displayPageNum && activeLayout.pageNumberPosition === "footer-left" && (
+										<span className="tabular-nums font-medium text-slate-500 shrink-0">
+							{formattedPageNum}
+									</span>
+									)}
+
+									<input
+										type="text"
+										value={activeLayout.footerText}
+										onChange={(e) => updateLayout({ footerText: e.target.value })}
+										placeholder="Click to edit running footer..."
+										aria-label="Running Footer Text"
+										className={`flex-1 bg-transparent border-none p-0 text-[11px] text-slate-400 placeholder:text-slate-300 focus:text-slate-600 focus:outline-none focus:ring-0 ${
+											activeLayout.pageNumberPosition === "footer-center"
+												? "text-left max-w-[35%]"
+												: "text-left"
+										}`}
+									/>
+
+									{displayPageNum && activeLayout.pageNumberPosition === "footer-center" && (
+										<span className="tabular-nums font-medium text-slate-500 mx-auto shrink-0">
+											{formattedPageNum}
+								</span>
+									)}
+
+									{displayPageNum && activeLayout.pageNumberPosition === "footer-right" && (
+										<span className="tabular-nums font-medium text-slate-500 shrink-0">
+									{formattedPageNum}
+									</span>
+									)}
 								</footer>
 							</article>
 						);
