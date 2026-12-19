@@ -313,63 +313,18 @@ export async function parseManuscriptFile(file: File): Promise<string> {
 }
 
 export function splitIntoChapters(rawHtml: string, fallbackTitle: string): Chapter[] {
-	const chapterTagRegex =
-		/(?:<h[1-2][^>]*>|<p[^>]*>|^)\s*(?:<strong>|<b>)?\s*(?:#{1,2}\s*)?(?:chapter|ch\.|part|section)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*[:\-–—.]\s*[^<\r\n]*)?\s*(?:<\/strong>|<\/b>)?\s*(?:<\/h[1-2]>|<\/p>|$)/gim;
+	const cleanedHtml = rawHtml
+		.replace(/(<p>\s*<\/p>){2,}/gi, "<p><br></p>")
+		.trim();
 
-	const matches = Array.from(rawHtml.matchAll(chapterTagRegex));
-
-	if (matches.length < 2) {
-		return [
-			{
-				id: `ch-${Date.now()}-1`,
-				title: fallbackTitle,
-				subtitle: "Full Manuscript",
-				pageStart: 1,
-				content: rawHtml.trim(),
-			},
-		];
-	}
-
-	const chapters: Chapter[] = [];
-	let runningPage = 1;
-
-	const firstIdx = matches[0].index ?? 0;
-	const frontMatter = rawHtml.slice(0, firstIdx).trim();
-	const frontPlain = frontMatter.replace(/<[^>]+>/g, " ").trim();
-
-	if (frontPlain.length > 60) {
-		const words = frontPlain.split(/\s+/).filter(Boolean).length;
-		chapters.push({
-			id: `ch-${Date.now()}-0`,
-			title: "Front Matter / Preface",
-			subtitle: "Opening Section",
-			pageStart: runningPage,
-			content: frontMatter,
-		});
-		runningPage += Math.max(1, Math.ceil(words / 250));
-	}
-
-	for (let i = 0; i < matches.length; i++) {
-		const m = matches[i];
-		const headingTitle = m[0]
-			.replace(/<[^>]+>/g, "")
-			.replace(/^#+\s*/, "")
-			.trim();
-		const start = (m.index ?? 0) + m[0].length;
-		const end = i + 1 < matches.length ? matches[i + 1].index : rawHtml.length;
-		const body = rawHtml.slice(start, end).trim();
-		const words = body.replace(/<[^>]+>/g, " ").trim().split(/\s+/).filter(Boolean).length;
-
-		chapters.push({
-			id: `ch-${Date.now()}-${i + 1}`,
-			title: headingTitle || `Chapter ${i + 1}`,
-			subtitle: `Section ${i + 1}`,
-			pageStart: runningPage,
-			content: body || "<p><br></p>",
-		});
-		runningPage += Math.max(1, Math.ceil(words / 250));
-	}
-
-	return chapters;
+	return [
+		{
+			id: `ch-${Date.now()}-1`,
+			title: fallbackTitle,
+			subtitle: "Full Manuscript",
+			pageStart: 1,
+			content: cleanedHtml,
+		},
+	];
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	AlignLeft,
 	AlignJustify,
@@ -54,82 +54,243 @@ type RichCommand =
 type FormatTarget = "body" | "header" | "footer" | "pageNumber";
 
 const BASE_FONT_SIZE = 15.5;
-const BASE_LINE_HEIGHT = Math.round(BASE_FONT_SIZE * 1.62);
 
-function stripHtml(html: string): string {
-	return html
-		.replace(/<br\s*\/?>/gi, "\n")
-		.replace(/<\/div>|<\/p>/gi, "\n")
-		.replace(/<[^>]+>/g, "")
-		.replace(/&nbsp;/g, " ")
-		.replace(/&amp;/g, "&")
-		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">");
+interface CrossPageRange {
+	startOffset: number;
+	endOffset: number;
 }
 
-function estimateLineUsage(
-	html: string,
-	charsPerLine: number,
-	lineHeightPx: number
-): number {
-	const imageCount = (html.match(/<img\b[^>]*>/gi) || []).length;
-	const imageLineCost = imageCount * Math.ceil(240 / lineHeightPx);
+function paginateHtmlByDom(
+	htmlContent: string,
+	contentWidthPx: number,
+	firstPageContentHeight: number,
+	otherPageContentHeight: number,
+	fontSizePx: number,
+	lineHeightPx: number,
+	hasDropCap = false
+): string[] {
+	if (typeof document === "undefined") return [htmlContent || ""];
+	if (!htmlContent || !htmlContent.trim()) return [""];
 
-	const blockTagsCount = (
-		html.match(/<\/(?:p|h[1-6]|li|div|blockquote)>|<br\s*\/?>/gi) || []
-	).length;
-	const blockSpacingCost = Math.ceil(blockTagsCount * 0.45);
+	const measurer = document.createElement("div");
+	measurer.style.cssText = `
+		position: fixed;
+		top: -99999px;
+		left: -99999px;
+		display: flow-root;
+		box-sizing: border-box;
+		width: ${contentWidthPx}px;
+		font-size: ${fontSizePx}px;
+		line-height: ${lineHeightPx}px;
+		font-family: 'Lora', Georgia, serif;
+		white-space: pre-wrap;
+		word-break: break-word;
+		overflow-wrap: anywhere;
+		visibility: hidden;
+		pointer-events: none;
+	`;
+	document.body.appendChild(measurer);
 
-	const plain = stripHtml(html);
-	const paragraphs = plain.split("\n");
-	const textLines = paragraphs.reduce(
-		(sum, p) => sum + Math.max(1, Math.ceil(p.length / charsPerLine)),
-		0
+	const sourceContainer = document.createElement("div");
+	sourceContainer.innerHTML = htmlContent;
+
+	const safeFirstHeight = Math.max(
+		lineHeightPx * 2,
+		firstPageContentHeight - lineHeightPx * 0.55
+	);
+	const safeOtherHeight = Math.max(
+		lineHeightPx * 2,
+		otherPageContentHeight - lineHeightPx * 0.55
 	);
 
-	return textLines + imageLineCost + blockSpacingCost;
-}
-
-
-function paginateRichContent(
-	htmlContent: string, contentWidthPx: number, firstPageContentHeight: number, otherPageContentHeight: number, fontSizePx: number, lineHeightPx: number, ): string[] {
-	const plain = stripHtml(htmlContent);
-	if (!plain.trim() && !htmlContent.includes("<")) return [htmlContent || ""];
-
-
-	const avgCharWidth = fontSizePx * 0.54;
-	const charsPerLine = Math.max(20, Math.floor(contentWidthPx / avgCharWidth));
-	const maxLinesPage1 = Math.max(3, Math.floor(firstPageContentHeight / lineHeightPx));
-	const maxLinesOther = Math.max(5, Math.floor(otherPageContentHeight / lineHeightPx));
-
-	const tokens = htmlContent.split(/(<[^>]+>|\s+)/);
-	const pages: string[] = [];
-	let currentHtml = "";
-	let pageLimit = maxLinesPage1;
-
-	for (const token of tokens) {
-		if (!token) continue;
-
-		const candidateHtml = currentHtml + token;
-		const totalWrappedLines = estimateLineUsage(
-			candidateHtml,
-			charsPerLine,
-			lineHeightPx
-		);
-
-		if (totalWrappedLines > pageLimit && stripHtml(currentHtml).trim().length > 0) {
-			pages.push(currentHtml);
-			currentHtml = token.replace(/^\n/, "");
-			pageLimit = maxLinesOther;
-		} else {
-			currentHtml = candidateHtml;
-		}
+	if(hasDropCap){
+		measurer.className = "first-letter:text-4xl first-letter:font-bold first-letter:mr-1";
 	}
 
-	pages.push(currentHtml);
+
+	const pages: string[] = [];
+	let currentPageLimit = safeFirstHeight;
+	let clonedNodes = new WeakMap<Node, HTMLElement>();
+
+	const finalizePage = () => {
+		pages.push(measurer.innerHTML);
+		measurer.innerHTML = "";
+		measurer.className = "";
+		currentPageLimit = safeOtherHeight;
+		clonedNodes = new WeakMap<Node, HTMLElement>();
+	};
+
+	const measureHeight = () => measurer.getBoundingClientRect().height;
+	const pageHasContent = () =>
+		Boolean(
+			measurer.textContent?.trim() ||
+				measurer.querySelector("img, figure, br, hr")
+		);
+	const removeEmptyAncestors = (sourceParent: Node) => {
+		let current: Node | null = sourceParent;
+		while (current && current !== sourceContainer) {
+			const clone = clonedNodes.get(current);
+			if (!clone || clone.innerHTML) break;
+			clone.parentNode?.removeChild(clone);
+			clonedNodes.delete(current);
+			current = current.parentNode;
+		}
+	};
+	const getTargetParent = (sourceParent: Node): HTMLElement => {
+		const ancestors: Element[] = [];
+		let current: Node | null = sourceParent;
+		while (current && current !== sourceContainer) {
+			if (current.nodeType === Node.ELEMENT_NODE) {
+				ancestors.unshift(current as Element);
+			}
+			current = current.parentNode;
+		}
+
+		let parent: HTMLElement = measurer;
+		for (const ancestor of ancestors) {
+			let clone = clonedNodes.get(ancestor);
+			if (!clone || clone.parentElement !== parent) {
+				clone = ancestor.cloneNode(false) as HTMLElement;
+				parent.appendChild(clone);
+				clonedNodes.set(ancestor, clone);
+			}
+			parent = clone;
+		}
+		return parent;
+	};
+	const splitTextOnCurrentPage = (source: Text, value: string): void => {
+		const parent = source.parentNode;
+		if (!parent || !value) return;
+
+		let target = getTargetParent(parent);
+		const candidate = document.createTextNode(value);
+		target.appendChild(candidate);
+		if (measureHeight() <= currentPageLimit) return;
+		target.removeChild(candidate);
+		removeEmptyAncestors(parent);
+		target = getTargetParent(parent);
+
+		const tokens = value.split(/(\s+)/).filter(Boolean);
+		const approxLInes = Math.max(1, Math.floor(currentPageLimit / lineHeightPx));
+		const approxChars = approxLInes * Math.max(25, Math.floor(contentWidthPx / (fontSizePx * 0.52)));
+
+		let charCount = 0;
+		let estTokenIdx = tokens.length;;
+		for (let i = 0; i < tokens.length; i++){
+			charCount += tokens[i].length;
+			if(charCount >= approxChars){
+				estTokenIdx = i + 1;
+				break;
+			}
+		}
+		let low = 0;
+		let high = tokens.length;
+		let bestFit = 0;
+		while (low <= high) {
+			const middle = Math.floor((low + high) / 2);
+			const trial = document.createTextNode(tokens.slice(0, middle).join(""));
+			target.appendChild(trial);
+			const fits = measureHeight() <= currentPageLimit;
+			target.removeChild(trial);
+			if (fits) {
+				bestFit = middle;
+				low = middle + 1;
+			} else {
+				high = middle - 1;
+			}
+		}
+
+		if (bestFit === 0 && pageHasContent()) {
+			finalizePage();
+			splitTextOnCurrentPage(source, value);
+			return;
+		}
+
+		let fitText = tokens.slice(0, bestFit).join("");
+		let overflowText = tokens.slice(bestFit).join("");
+		if (bestFit === 0) {
+			const firstToken = tokens[0] || value;
+			low = 1;
+			high = firstToken.length;
+			let fitCharacters = 0;
+			while (low <= high) {
+				const middle = Math.floor((low + high) / 2);
+				const trial = document.createTextNode(firstToken.slice(0, middle));
+				target.appendChild(trial);
+				const fits = measureHeight() <= currentPageLimit;
+				target.removeChild(trial);
+				if (fits) {
+					fitCharacters = middle;
+					low = middle + 1;
+				} else {
+					high = middle - 1;
+				}
+			}
+			fitCharacters = Math.max(1, fitCharacters);
+			fitText = firstToken.slice(0, fitCharacters);
+			overflowText = value.slice(fitText.length);
+		}
+
+		if (fitText) target.appendChild(document.createTextNode(fitText));
+		if (overflowText) {
+			finalizePage();
+			splitTextOnCurrentPage(source, overflowText);
+		}
+	};
+
+	const appendNode = (node: Node): void => {
+		if (node.nodeType === Node.TEXT_NODE) {
+			splitTextOnCurrentPage(node as Text, node.textContent || "");
+			return;
+		}
+		if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+		const element = node as HTMLElement;
+		if (["IMG", "FIGURE", "BR", "HR"].includes(element.tagName)) {
+			const parent = getTargetParent(element.parentNode || sourceContainer);
+			const hadPageContent = pageHasContent();
+			const clone = element.cloneNode(true);
+			parent.appendChild(clone);
+			if (measureHeight() > currentPageLimit && hadPageContent) {
+				parent.removeChild(clone);
+				removeEmptyAncestors(element.parentNode || sourceContainer);
+				finalizePage();
+				getTargetParent(element.parentNode || sourceContainer).appendChild(clone);
+			}
+			return;
+		}
+
+		if (element.childNodes.length === 0) {
+			const parent = getTargetParent(element.parentNode || sourceContainer);
+			const hadPageContent = pageHasContent();
+			const clone = element.cloneNode(false) as HTMLElement;
+			parent.appendChild(clone);
+			if (measureHeight() > currentPageLimit && hadPageContent) {
+				parent.removeChild(clone);
+				removeEmptyAncestors(element.parentNode || sourceContainer);
+				finalizePage();
+				getTargetParent(element.parentNode || sourceContainer).appendChild(
+					element.cloneNode(false)
+				);
+			}
+			return;
+		}
+
+		for (const child of Array.from(element.childNodes)) appendNode(child);
+	};
+
+	for (const child of Array.from(sourceContainer.childNodes)) appendNode(child);
+
+	if (measurer.innerHTML.trim() || pages.length === 0) {
+		pages.push(measurer.innerHTML);
+	}
+
+	document.body.removeChild(measurer);
 	return pages;
 }
-export default function ManuscriptEditor({
+
+
+	export default function ManuscriptEditor({
 	                                         bookTitle,
 	                                         chapter,
 	                                         trimSize,
@@ -150,6 +311,21 @@ export default function ManuscriptEditor({
 	const [undoStack, setUndoStack] = useState<string[]>([]);
 	const [redoStack, setRedoStack] = useState<string[]>([]);
 	const activePageIdxRef = useRef<number>(0);
+	const pendingCaretOffsetRef = useRef<number | null>(null);
+	const pendingGlobalRangeRef = useRef<CrossPageRange | null>(null);
+	const crossPageSelectionRef = useRef<CrossPageRange | null>(null);
+	const pendingContentRef = useRef<string | null>(null);
+
+	const reflowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const reflowFromPageRef = useRef<number>(0);
+	const lastUndoTimestampRef = useRef<number>(0)
+	const chapterIdRef = useRef(chapter.id);
+
+	const updateChapterRef = useRef(onUpdateChapter);
+	useEffect(() => {
+		chapterIdRef.current = chapter.id;
+		updateChapterRef.current = onUpdateChapter;
+	}, [chapter.id, onUpdateChapter]);
 
 	const [fontOptions, setFontOptions] = useState<BookFontOption[]>(BOOK_GOOGLE_FONTS);
 	const [selectedFontName, setSelectedFontName] = useState<string>("Lora");
@@ -158,6 +334,7 @@ export default function ManuscriptEditor({
 	const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const cardRefs = useRef<(HTMLElement | null)[]>([]);
 	const deskRef = useRef<HTMLDivElement>(null);
+	const firstPageHeaderRef = useRef<HTMLElement>(null);
 
 	const [showHeaderFooterBar, setShowHeaderFooterBar] = useState(false)
 
@@ -178,15 +355,110 @@ export default function ManuscriptEditor({
 
 	const replaceImageInputRef = useRef<HTMLInputElement>(null);
 	const imageInputRef = useRef<HTMLInputElement>(null);
-	const savedSelectionRef = useRef<{ pageIdx: number; range: Range } | null>(null);
-
 	const pageGeo = useMemo(() => getPageGeometry(trimSize), [trimSize]);
 	const printableWidth = pageGeo.widthPx - pageGeo.marginX * 2;
 	const headerFooterReserve = 82;
-	const titleBlockReserve = 88;
+	const [firstPageHeaderHeight, setFirstPageHeaderHeight] = useState(0);
 
 	const computedLineHeight = Math.round(BASE_FONT_SIZE * lineSpacing);
 
+	const getGlobalCaretOffset = (pageIdx: number): number | null => {
+		const selection = window.getSelection();
+		const currentEl = pageRefs.current[pageIdx];
+		if (!selection || selection.rangeCount === 0 || !currentEl) return null;
+
+		const range = selection.getRangeAt(0);
+		if (!currentEl.contains(range.startContainer)) return null;
+
+		const preCaretRange = range.cloneRange();
+		preCaretRange.selectNodeContents(currentEl);
+		preCaretRange.setEnd(range.startContainer, range.startOffset);
+		let offset = preCaretRange.toString().length;
+		for (let i = 0; i < pageIdx; i++) {
+			offset += pageRefs.current[i]?.textContent?.length ?? 0;
+		}
+		return offset;
+	};
+
+	const getPositionWithinPage = useCallback((
+		element: HTMLElement,
+		targetOffset: number
+	): { node: Node; offset: number } => {
+		const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		let current = walker.nextNode();
+		let remaining = targetOffset;
+		let lastTextNode: Node | null = null;
+		while (current) {
+			lastTextNode = current;
+			const length = current.textContent?.length ?? 0;
+			if (remaining <= length) return { node: current, offset: remaining };
+			remaining -= length;
+			current = walker.nextNode();
+		}
+		if (lastTextNode) {
+			return {
+				node: lastTextNode,
+				offset: lastTextNode.textContent?.length ?? 0,
+			};
+		}
+		return { node: element, offset: 0 };
+	}, []);
+
+	const getPositionAtGlobalOffset = useCallback((
+		targetOffset: number
+	): { pageIndex: number; node: Node; offset: number } | null => {
+		let remaining = Math.max(0, targetOffset);
+		let lastPageIndex = -1;
+		for (let i = pageRefs.current.length - 1; i >= 0; i--) {
+			if (pageRefs.current[i]) {
+				lastPageIndex = i;
+				break;
+			}
+		}
+		if (lastPageIndex < 0) return null;
+		for (let i = 0; i < pageRefs.current.length; i++) {
+			const element = pageRefs.current[i];
+			if (!element) continue;
+			const pageTextLength = element.textContent?.length ?? 0;
+			if (remaining <= pageTextLength || i === lastPageIndex) {
+				const position = getPositionWithinPage(element, remaining);
+				return { pageIndex: i, ...position };
+			}
+			remaining -= pageTextLength;
+		}
+		const lastPage = pageRefs.current[lastPageIndex];
+		if (!lastPage) return null;
+		const position = getPositionWithinPage(lastPage, lastPage.textContent?.length ?? 0);
+		return { pageIndex: lastPageIndex, ...position };
+	}, [getPositionWithinPage]);
+
+	const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
+		const position = getPositionAtGlobalOffset(targetOffset);
+		if (!position) return;
+		const element = pageRefs.current[position.pageIndex];
+		element?.focus({ preventScroll: true });
+		activePageIdxRef.current = position.pageIndex;
+		const range = document.createRange();
+		range.setStart(position.node, position.offset);
+		range.collapse(true);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}, [getPositionAtGlobalOffset]);
+
+	const restoreGlobalSelection = useCallback(({ startOffset, endOffset }: CrossPageRange) => {
+		const start = getPositionAtGlobalOffset(startOffset);
+		const end = getPositionAtGlobalOffset(endOffset);
+		if (!start || !end) return;
+		pageRefs.current[end.pageIndex]?.focus({ preventScroll: true });
+		const range = document.createRange();
+		range.setStart(start.node, start.offset);
+		range.setEnd(end.node, end.offset);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+		activePageIdxRef.current = end.pageIndex;
+	}, [getPositionAtGlobalOffset]);
 	useEffect(() => {
 		const fitPageToPhone = () => {
 			if (window.innerWidth >= 640 || !deskRef.current) return;
@@ -204,6 +476,7 @@ export default function ManuscriptEditor({
 		onUpdatePageLayout?.(updates);
 	}
 
+
 	const activeLayout: PageLayoutConfig = pageLayout ?? {
 		headerLeft: "",
 		headerRight: "",
@@ -219,6 +492,59 @@ export default function ManuscriptEditor({
 			? [12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36]
 			: [8, 9, 10, 11, 12, 13, 14, 15.5, 16, 18, 20, 22, 24, 28, 32, 36];
 
+	const deleteGlobalRange = (rangeSpec: CrossPageRange, replacementText = "") => {
+		const startOffset = Math.min(rangeSpec.startOffset, rangeSpec.endOffset)
+		const endOffset = Math.max(rangeSpec.startOffset, rangeSpec.endOffset);
+		if(endOffset <= startOffset) return;
+
+		const combinedContent = pages
+			.map((pageHtml, idx) => pageRefs.current[idx]?.innerHTML ?? pageHtml)
+			.join("")
+
+		const container = document.createElement("div");
+		container.innerHTML = combinedContent;
+
+		const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+		let currentPos = 0;
+		let startNode: Node | null = null;
+		let startLocal = 0;
+		let endNode: Node | null = null;
+		let endLocal = 0;
+		let node = walker.nextNode();
+
+		while(node){
+			const len = node.textContent?.length ?? 0;
+			if(!startNode && currentPos + len >= startOffset){
+				startNode = node;
+				startLocal = startOffset - currentPos;
+			}
+
+			if(!endNode && currentPos + len >= endOffset){
+				endNode = node;
+				endLocal = endOffset - currentPos;
+				break;
+			}
+			currentPos += len;
+			node = walker.nextNode();
+		}
+		if(startNode && endNode){
+			const domRange = document.createRange();
+			domRange.setStart(startNode, startLocal);
+			domRange.setEnd(endNode, endLocal);
+			domRange.deleteContents();
+
+			if(replacementText){
+				const textNode = document.createTextNode(replacementText);
+				domRange.insertNode(textNode);
+			}
+		}
+		crossPageSelectionRef.current = null;
+		pendingGlobalRangeRef.current = null;
+		pendingCaretOffsetRef.current = startOffset + replacementText.length;
+		pendingContentRef.current = container.innerHTML;
+		commitPendingContent();
+
+	}
 
 	useEffect(() => {
 		const handleClickOutside = (e: MouseEvent) => {
@@ -305,26 +631,49 @@ export default function ManuscriptEditor({
 	};
 
 	const captureSelection = (pageIdx: number) => {
-		const el = pageRefs.current[pageIdx];
 		const selection = window.getSelection();
-		if (!el || !selection || selection.rangeCount === 0) return;
-
+		if (!selection || selection.rangeCount === 0) return;
 		const range = selection.getRangeAt(0);
-		if (!el.contains(range.commonAncestorContainer)) return;
+		const startPageIdx = pageRefs.current.findIndex((element) =>
+			element?.contains(range.startContainer)
+		);
+		const endPageIdx = pageRefs.current.findIndex((element) =>
+			element?.contains(range.endContainer)
+		);
+		const currentPage = pageRefs.current[pageIdx];
+		if (startPageIdx < 0 || endPageIdx < 0 || !currentPage) return;
+
+		const getOffsetInPage = (element: HTMLElement, node: Node, offset: number) => {
+			const preRange = document.createRange();
+			preRange.selectNodeContents(element);
+			preRange.setEnd(node, offset);
+			return preRange.toString().length;
+		};
+		const getGlobalOffset = (targetPage: number, node: Node, offset: number) => {
+			let globalOffset = getOffsetInPage(pageRefs.current[targetPage]!, node, offset);
+			for (let i = 0; i < targetPage; i++) {
+				globalOffset += pageRefs.current[i]?.textContent?.length ?? 0;
+			}
+			return globalOffset;
+		};
 
 		if (!range.collapsed) {
-			savedSelectionRef.current = {
-				pageIdx,
-				range: range.cloneRange(),
+			const selectionRange = {
+				startOffset: getGlobalOffset(startPageIdx, range.startContainer, range.startOffset),
+				endOffset: getGlobalOffset(endPageIdx, range.endContainer, range.endOffset),
 			};
+			crossPageSelectionRef.current = selectionRange;
+		} else {
+			crossPageSelectionRef.current = null;
 		}
 
+		const el = pageRefs.current[startPageIdx];
 		const anchorNode =
 			range.startContainer.nodeType === Node.TEXT_NODE
 				? range.startContainer.parentElement
 				: (range.startContainer as HTMLElement);
 
-		if (anchorNode && el.contains(anchorNode)) {
+		if (anchorNode && el?.contains(anchorNode)) {
 			syncFontControls(anchorNode);
 		}
 	};
@@ -346,61 +695,55 @@ export default function ManuscriptEditor({
 			return;
 		}
 
-		const saved = savedSelectionRef.current;
-		const pageIdx = saved ? saved.pageIdx : activePageIdxRef.current;
-		const el = pageRefs.current[pageIdx];
-		if (!el) return;
-
-		el.focus({ preventScroll: true });
+		const selectedRange = crossPageSelectionRef.current;
+		if (!selectedRange || selectedRange.startOffset === selectedRange.endOffset) return;
 		const selection = window.getSelection();
 		if (!selection) return;
 
-		if (saved) {
-			selection.removeAllRanges();
-			selection.addRange(saved.range);
-		}
-
-		if (selection.rangeCount === 0 || selection.getRangeAt(0).collapsed) return;
-
-		if (styles.fontFamily) {
-			document.execCommand("fontName", false, styles.fontFamily);
-		}
-
-		if (styles.fontSize) {
-			document.execCommand("fontSize", false, "7");
-			const createdSpans: HTMLSpanElement[] = [];
-
-			el.querySelectorAll('font[size="7"]').forEach((fontEl) => {
-				const span = document.createElement("span");
-				span.style.fontSize = styles.fontSize!;
-				span.style.lineHeight = "1.4";
-				span.innerHTML = fontEl.innerHTML;
-
-				span.querySelectorAll<HTMLElement>("[style*='font-size']").forEach((child) => {
-					child.style.fontSize = "";
-				});
-
-				fontEl.replaceWith(span);
-				createdSpans.push(span);
-			});
-
-			if (createdSpans.length > 0) {
+		let pageStartOffset = 0;
+		pageRefs.current.forEach((element) => {
+			if (!element) return;
+			const pageEndOffset = pageStartOffset + (element.textContent?.length ?? 0);
+			const localStart = Math.max(0, selectedRange.startOffset - pageStartOffset);
+			const localEnd = Math.min(pageEndOffset, selectedRange.endOffset) - pageStartOffset;
+			if (localEnd > localStart) {
+				const start = getPositionWithinPage(element, localStart);
+				const end = getPositionWithinPage(element, localEnd);
+				const range = document.createRange();
+				element.focus({ preventScroll: true });
+				range.setStart(start.node, start.offset);
+				range.setEnd(end.node, end.offset);
 				selection.removeAllRanges();
-				const newRange = document.createRange();
-				newRange.setStartBefore(createdSpans[0]);
-				newRange.setEndAfter(createdSpans[createdSpans.length - 1]);
-				selection.addRange(newRange);
+				selection.addRange(range);
+
+				if (styles.fontFamily) {
+					document.execCommand("fontName", false, styles.fontFamily);
+				}
+				if (styles.fontSize) {
+					const oldFontElements = new Set(element.querySelectorAll('font[size="7"]'));
+					document.execCommand("fontSize", false, "7");
+					element.querySelectorAll('font[size="7"]').forEach((fontElement) => {
+						if (oldFontElements.has(fontElement)) return;
+						const span = document.createElement("span");
+						span.style.fontSize = styles.fontSize!;
+						span.style.lineHeight = "1.4";
+						span.innerHTML = fontElement.innerHTML;
+						span.querySelectorAll<HTMLElement>("[style*='font-size']").forEach((child) => {
+							child.style.fontSize = "";
+						});
+						fontElement.replaceWith(span);
+					});
+				}
 			}
-		}
+			pageStartOffset = pageEndOffset;
+		});
 
-		if (selection.rangeCount > 0) {
-			savedSelectionRef.current = {
-				pageIdx,
-				range: selection.getRangeAt(0).cloneRange(),
-			};
-		}
-
-		handlePageHtmlChange(pageIdx, el.innerHTML);
+		pendingGlobalRangeRef.current = selectedRange;
+		pendingCaretOffsetRef.current = null;
+		pendingContentRef.current = pageRefs.current
+			.map((element) => element?.innerHTML ?? "")
+			.join("");
+		commitPendingContent();
 	};
 	const handleResizeSelectedImage = (widthPercent: string) => {
 		const el = selectedImgElRef.current;
@@ -501,7 +844,7 @@ export default function ManuscriptEditor({
 
 	const page1BodyHeight = Math.max(
 		120,
-		pageGeo.contentHeightPx - headerFooterReserve - titleBlockReserve
+		pageGeo.contentHeightPx - headerFooterReserve - firstPageHeaderHeight
 	);
 	const nextPagesBodyHeight = Math.max(
 		160,
@@ -515,19 +858,67 @@ export default function ManuscriptEditor({
 		justify: "text-justify",
 	} as const;
 
-	const pages = useMemo(
-		() =>
-			paginateRichContent(
-				chapter.content,
-				printableWidth,
-				page1BodyHeight,
-				nextPagesBodyHeight,
-				BASE_FONT_SIZE,
-				computedLineHeight,
+	const [pages, setPages] = useState<string[]>([chapter.content || ""]);
 
-			),
-		[chapter.content, printableWidth, page1BodyHeight, nextPagesBodyHeight, computedLineHeight]
-	);
+	useLayoutEffect(() => {
+		const header = firstPageHeaderRef.current;
+		if (!header) return;
+		const measureHeader = () => {
+			const styles = window.getComputedStyle(header);
+			const verticalMargins =
+				(parseFloat(styles.marginTop) || 0) + (parseFloat(styles.marginBottom) || 0);
+			setFirstPageHeaderHeight(header.getBoundingClientRect().height + verticalMargins);
+		};
+		measureHeader();
+		const observer = new ResizeObserver(measureHeader);
+		observer.observe(header);
+		return () => observer.disconnect();
+	}, [chapter.title, chapter.subtitle, headingStyle]);
+
+	useLayoutEffect(() => {
+		const startIdx = reflowFromPageRef.current;
+		reflowFromPageRef.current = 0;
+
+		setPages((currentPages) => {
+			if (startIdx > 0 && startIdx < currentPages.length) {
+				const untouchedPrefix = currentPages.slice(0, startIdx);
+				const tailHtml = currentPages
+					.slice(startIdx)
+					.map((p, i) => pageRefs.current[startIdx + i]?.innerHTML ?? p)
+					.join("");
+
+				const reflowedTail = paginateHtmlByDom(
+					tailHtml,
+					printableWidth,
+					nextPagesBodyHeight,
+					nextPagesBodyHeight,
+					BASE_FONT_SIZE,
+					computedLineHeight
+				);
+				return [...untouchedPrefix, ...reflowedTail];
+			}
+
+		const nextPages = paginateHtmlByDom(
+			chapter.content,
+			printableWidth,
+			page1BodyHeight,
+			nextPagesBodyHeight,
+			BASE_FONT_SIZE,
+			computedLineHeight,
+			dropCapsEnabled
+		);
+			return currentPages.length === nextPages.length &&
+			currentPages.every((page, index) => page === nextPages[index])
+				? currentPages
+				: nextPages;
+		});
+	}, [
+		chapter.content,
+		printableWidth,
+		page1BodyHeight,
+		nextPagesBodyHeight,
+		computedLineHeight,
+	]);
 
 	useEffect(() => {
 		loadGoogleFont("Lora");
@@ -543,17 +934,13 @@ export default function ManuscriptEditor({
 		}
 	};
 
-	useLayoutEffect(() => {
-		pages.forEach((pageHtml, idx) => {
-			const el = pageRefs.current[idx];
-			if (el && document.activeElement !== el && el.innerHTML !== pageHtml) {
-				el.innerHTML = pageHtml;
-			}
-		});
-	}, [pages]);
-
 	const pushHistoryAndUpdate = (nextContent: string) => {
-		setUndoStack((prev) => [...prev.slice(-49), chapter.content]);
+		if (nextContent === chapter.content) return;
+		const now = Date.now();
+		if (now - lastUndoTimestampRef.current > 1200) {
+			setUndoStack((prev) => [...prev.slice(-49), chapter.content]);
+			lastUndoTimestampRef.current = now;
+		}
 		setRedoStack([]);
 		onUpdateChapter(chapter.id, { content: nextContent });
 	};
@@ -574,21 +961,126 @@ export default function ManuscriptEditor({
 		onUpdateChapter(chapter.id, { content: nextContent });
 	};
 
-	const handlePageHtmlChange = (pageIndex: number, newHtml: string) => {
-		activePageIdxRef.current = pageIndex;
-		const updatedPages = [...pages];
-		updatedPages[pageIndex] = newHtml;
-		pushHistoryAndUpdate(updatedPages.join(" "));
+	const commitPendingContent = () => {
+		if (reflowTimeoutRef.current) {
+			clearTimeout(reflowTimeoutRef.current);
+			reflowTimeoutRef.current = null;
+		}
+		const content = pendingContentRef.current;
+		pendingContentRef.current = null;
+		if (content !== null) pushHistoryAndUpdate(content);
 	};
 
-	const applyRichFormat = (command: RichCommand) => {
-		const pageIdx = activePageIdxRef.current;
-		const el = pageRefs.current[pageIdx];
-		if (!el) return;
+	useEffect(
+		() => () => {
+			if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
+			if (pendingContentRef.current !== null) {
+				updateChapterRef.current(chapterIdRef.current, {
+					content: pendingContentRef.current,
+				});
+			}
+		},
+		[]
+	);
 
-		el.focus({ preventScroll: true });
+		const handlePageHtmlChange = (pageIndex: number, newHtml: string) => {
+			activePageIdxRef.current = pageIndex;
+			reflowFromPageRef.current = pageIndex;
+			pendingCaretOffsetRef.current = getGlobalCaretOffset(pageIndex);
+			pendingGlobalRangeRef.current = null;
+			pendingContentRef.current = pages
+				.map((pageHtml, idx) =>
+					idx === pageIndex ? newHtml : pageRefs.current[idx]?.innerHTML ?? pageHtml
+				)
+				.join("");
+
+			const pageElement = pageRefs.current[pageIndex];
+			const isOverflowing =
+				pageElement !== null &&
+				pageElement !== undefined &&
+				pageElement.scrollHeight > pageElement.clientHeight + 1;
+			if (isOverflowing) {
+				commitPendingContent();
+			} else {
+				if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
+				reflowTimeoutRef.current = setTimeout(commitPendingContent, 600);
+			}
+		};
+
+		useLayoutEffect(() => {
+			let didMutateActivePage = false;
+
+			pages.forEach((pageHtml, idx) => {
+				const element = pageRefs.current[idx];
+				if (!element) return;
+
+				const isFocused = document.activeElement === element;
+				const isOverflowing = element.scrollHeight > element.clientHeight + 1;
+
+				if (isFocused && !isOverflowing && !pendingGlobalRangeRef.current) {
+					return;
+				}
+
+				if (element.innerHTML !== pageHtml) {
+					element.innerHTML = pageHtml;
+					if (isFocused) didMutateActivePage = true;
+				}
+			});
+
+			if (pendingGlobalRangeRef.current) {
+				const range = pendingGlobalRangeRef.current;
+				pendingGlobalRangeRef.current = null;
+				restoreGlobalSelection(range);
+			} else if (pendingCaretOffsetRef.current !== null && didMutateActivePage) {
+				const caretOffset = pendingCaretOffsetRef.current;
+				pendingCaretOffsetRef.current = null;
+				restoreGlobalCaretOffset(caretOffset);
+			} else {
+				pendingCaretOffsetRef.current = null;
+			}
+		}, [pages, restoreGlobalCaretOffset, restoreGlobalSelection]);
+
+	const applyRichFormat = (command: RichCommand) => {
+		const selectedRange = crossPageSelectionRef.current;
+		const selection = window.getSelection();
+		if (selectedRange && selectedRange.startOffset !== selectedRange.endOffset && selection) {
+			let pageStartOffset = 0;
+			pageRefs.current.forEach((element) => {
+				if (!element) return;
+				const pageEndOffset = pageStartOffset + (element.textContent?.length ?? 0);
+				const localStart = Math.max(0, selectedRange.startOffset - pageStartOffset);
+				const localEnd = Math.min(pageEndOffset, selectedRange.endOffset) - pageStartOffset;
+				if (localEnd > localStart) {
+					const start = getPositionWithinPage(element, localStart);
+					const end = getPositionWithinPage(element, localEnd);
+					const range = document.createRange();
+					element.focus({ preventScroll: true });
+					range.setStart(start.node, start.offset);
+					range.setEnd(end.node, end.offset);
+					selection.removeAllRanges();
+					selection.addRange(range);
+					document.execCommand(command, false);
+				}
+				pageStartOffset = pageEndOffset;
+			});
+			pendingGlobalRangeRef.current = selectedRange;
+			pendingCaretOffsetRef.current = null;
+			pendingContentRef.current = pageRefs.current
+				.map((element) => element?.innerHTML ?? "")
+				.join("");
+			commitPendingContent();
+			return;
+		}
+
+		const pageIdx = activePageIdxRef.current;
+		const element = pageRefs.current[pageIdx];
+		if (!element) return;
+		element.focus({ preventScroll: true });
 		document.execCommand(command, false);
-		handlePageHtmlChange(pageIdx, el.innerHTML);
+		pendingContentRef.current = pageRefs.current
+			.map((page, idx) => (idx === pageIdx ? element.innerHTML : page?.innerHTML ?? ""))
+			.join("");
+		commitPendingContent();
 	};
 
 	const handlePageKeyDown = (
@@ -617,6 +1109,104 @@ export default function ManuscriptEditor({
 			e.preventDefault();
 			applyRichFormat("italic");
 			return;
+		}
+
+		const activeCrossRange = crossPageSelectionRef.current;
+
+		if(
+			activeCrossRange &&
+			activeCrossRange.startOffset !== activeCrossRange.endOffset &&
+			!mod && !e.altKey
+		){
+			if (e.key === "Backspace" || e.key === "Delete"){
+				e.preventDefault();
+				deleteGlobalRange(activeCrossRange, "");
+				return;
+			}
+			if (e.key.length ===1){
+				e.preventDefault();
+				deleteGlobalRange(activeCrossRange,e.key);
+				return;
+			}
+		}
+
+		if (e.key === "Delete" && pageIndex < pages.length - 1) {
+			const selection = window.getSelection();
+			const currentElement = pageRefs.current[pageIndex];
+			if (selection && selection.rangeCount > 0 && selection.isCollapsed && currentElement) {
+				const range = selection.getRangeAt(0);
+				const postRange = range.cloneRange();
+				postRange.selectNodeContents(currentElement);
+				postRange.setStart(range.endContainer, range.endOffset);
+
+				if (
+					currentElement.contains(range.endContainer) &&
+					postRange.toString().length === 0
+				) {
+					e.preventDefault();
+					const globalCaretOffset = getGlobalCaretOffset(pageIndex);
+					if (globalCaretOffset !== null) {
+						deleteGlobalRange(
+							{ startOffset: globalCaretOffset, endOffset: globalCaretOffset + 1 },
+							""
+						);
+					}
+					return;
+				}
+			}
+		}
+
+		if (e.key === "Backspace" && pageIndex > 0) {
+			const selection = window.getSelection();
+			const currentElement = pageRefs.current[pageIndex];
+			if (selection && selection.rangeCount > 0 && selection.isCollapsed && currentElement) {
+				const range = selection.getRangeAt(0);
+				const preRange = range.cloneRange();
+				preRange.selectNodeContents(currentElement);
+				preRange.setEnd(range.startContainer, range.startOffset);
+
+				if (
+					currentElement.contains(range.startContainer) &&
+					preRange.toString().length === 0
+				) {
+					e.preventDefault();
+					const globalCaretOffset = getGlobalCaretOffset(pageIndex);
+					if (globalCaretOffset !== null && globalCaretOffset > 0) {
+						const combinedContent = pages
+							.map((pageHtml, idx) => pageRefs.current[idx]?.innerHTML ?? pageHtml)
+							.join("");
+						const container = document.createElement("div");
+						container.innerHTML = combinedContent;
+						const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+						let textNode = walker.nextNode();
+						let remaining = globalCaretOffset - 1;
+						let didDelete = false;
+						while (textNode) {
+							const textLength = textNode.textContent?.length ?? 0;
+							if (remaining < textLength) {
+								const text = textNode.textContent || "";
+								const isSurrogatePair =
+									remaining > 0 &&
+									/[\uD800-\uDBFF]/.test(text.charAt(remaining - 1)) &&
+									/[\uDC00-\uDFFF]/.test(text.charAt(remaining));
+								const start = isSurrogatePair ? remaining - 1 : remaining;
+								const deleteLength = isSurrogatePair ? 2 : 1;
+								textNode.textContent =
+									text.slice(0, start) + text.slice(start + deleteLength);
+								didDelete = true;
+								break;
+							}
+							remaining -= textLength;
+							textNode = walker.nextNode();
+						}
+						if (!didDelete) return;
+						pendingCaretOffsetRef.current = globalCaretOffset - 1;
+						pendingContentRef.current = container.innerHTML;
+						commitPendingContent();
+					}
+					return;
+				}
+			}
 		}
 
 		if (e.key === "PageDown" && pageIndex < pages.length - 1) {
@@ -1301,7 +1891,10 @@ export default function ManuscriptEditor({
 									</div>
 
 									{isFirstPage && (
-										<header className={HEADING_WRAPPER_STYLES[headingStyle]}>
+										<header
+											ref={firstPageHeaderRef}
+											className={HEADING_WRAPPER_STYLES[headingStyle]}
+										>
 											<p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
 												{chapter.subtitle}
 											</p>
