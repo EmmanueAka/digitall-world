@@ -268,6 +268,18 @@ function paginateHtmlByDom(
 		if (node.nodeType !== Node.ELEMENT_NODE) return;
 
 		const element = node as HTMLElement;
+		if (
+			element.dataset?.pageBreak === "true" ||
+			element.dataset?.chapterHeading === "true" ||
+			element.tagName === "H1"
+		) {
+			if (pageHasContent()) {
+				finalizePage();
+			}
+			if (element.dataset?.pageBreak === "true") return;
+		}
+
+
 		if (["IMG", "FIGURE", "TABLE", "BR", "HR"].includes(element.tagName)) {
 			const parent = getTargetParent(element.parentNode || sourceContainer);
 			const hadPageContent = pageHasContent();
@@ -2598,8 +2610,6 @@ function paginateHtmlByDom(
 					</div>
 				)}
 
-
-
 				<div
 					style={{
 						transform: `scale(${zoom / 100})`,
@@ -2608,7 +2618,8 @@ function paginateHtmlByDom(
 					className="flex flex-col items-center gap-7 pb-16"
 					>
 					{pages.map((pageHtml, idx) => {
-						const pageNumber = idx + 1;
+						const pageNumber = (chapter.pageStart || 1) + idx;
+						const totalBookPages = Math.max(estimatedPages, (chapter.pageStart || 1) + pages.length - 1)
 						const isFirstPage = idx === 0;
 						const bodyHeight = isFirstPage
 							? page1BodyHeight
@@ -2769,7 +2780,7 @@ function paginateHtmlByDom(
 												? "Begin typing or upload a manuscript..."
 												: ""
 										}
-										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
+										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:mb-3 [&_h1]:mt-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-800 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
 											ALIGN_CLASS_MAP[textAlign]
 										} ${
 											isFirstPage && dropCapsEnabled

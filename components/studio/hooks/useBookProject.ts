@@ -14,7 +14,7 @@ import {
 	WorkspaceMode, BookTemplateKey, BOOK_INTERIOR_TEMPLATES, HeadingStyleKey, BindingType,
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
-import { extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters } from "@/utils/documentParser";
+import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
 
 
@@ -114,52 +114,67 @@ export function useBookProject(projectId: string) {
 	}
 
 	const handleGenerateTOC = () => {
-		const contentChapters = chapters.filter((c) => c.id !== "toc-front-matter");
-		let runningPage = 1;
+		const targetChapter = activeChapter;
+		if (!targetChapter) return;
+
+		// Remove any existing TOC block at the top of the document before recalculating
+		const cleanedHtml = targetChapter.content.replace(
+			/<section data-toc-block="true"[\s\S]*?<\/section>/i,
+			""
+		);
+
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(`<div>${cleanedHtml}</div>`, "text/html");
+		const elements = Array.from(doc.body.firstElementChild?.children || []);
+
 		const tocRows: string[] = [];
+		let currentPage = 2; // Page 1 is the Table of Contents; first <h1> starts on Page 2
+		let wordsOnPage = 0;
 
-		contentChapters.forEach((ch, index) => {
-			const plain = ch.content.replace(/<[^>]+>/g, " ").trim();
-			const words = plain.split(/\s+/).filter(Boolean).length;
-			const chapterPages = Math.max(1, Math.ceil(words / 250));
-			const startPage = runningPage;
+		elements.forEach((el) => {
+			const tag = el.tagName;
+			const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+			if (!text) return;
 
-			// Level 1: Chapter Entry
-			tocRows.push(
-				`<div style="display:flex;justify-content:space-between;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${index + 1}. ${ch.title}</span><span>${startPage}</span></div>`
-			);
+			const isChapterHeading =
+				tag === "H1" ||
+				(el as HTMLElement).dataset?.chapterHeading === "true" ||
+				CHAPTER_PATTERN.test(text);
 
-			// Levels 2 & 3: Sub-headings inside the chapter
-			const subHeadings = extractHeadingsFromHtml(ch.content);
-			subHeadings.forEach((sub, subIdx) => {
-				const estimatedSubPage =
-					startPage +
-					Math.min(
-						chapterPages - 1,
-						Math.floor(((subIdx + 1) / (subHeadings.length + 1)) * chapterPages)
-					);
-				const indentPx = sub.level === 3 ? 28 : 14;
-				const fontSize = sub.level === 3 ? "12px" : "13px";
+			const isSubHeading =
+				!isChapterHeading &&
+				(tag === "H2" || tag === "H3") &&
+				text.length <= 120;
+
+			if (isChapterHeading) {
+				if (wordsOnPage > 0) {
+					currentPage += 1;
+					wordsOnPage = 0;
+				}
 				tocRows.push(
-					`<div style="display:flex;justify-content:space-between;padding:2px 0 2px ${indentPx}px;font-size:${fontSize};color:#475569;"><span>${sub.title}</span><span>${estimatedSubPage}</span></div>`
+					`<div style="display:flex;justify-content:space-between;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${text}</span><span>${currentPage}</span></div>`
 				);
-			});
+			} else if (isSubHeading) {
+				const indentPx = tag === "H3" ? 28 : 14;
+				const fontSize = tag === "H3" ? "12px" : "13px";
+				tocRows.push(
+					`<div style="display:flex;justify-content:space-between;padding:2px 0 2px ${indentPx}px;font-size:${fontSize};color:#475569;"><span>${text}</span><span>${currentPage}</span></div>`
+				);
+			}
 
-			runningPage += chapterPages;
+			const words = text.split(/\s+/).filter(Boolean).length;
+			wordsOnPage += words;
+			if (wordsOnPage >= 250) {
+				currentPage += Math.floor(wordsOnPage / 250);
+				wordsOnPage = wordsOnPage % 250;
+			}
 		});
 
-		const tocHtml = `<h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;">Table of Contents</h2>${tocRows.join("")}`;
+		const tocSection = `<section data-toc-block="true" style="margin-bottom:16px;"><h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;font-weight:700;">Table of Contents</h2>${tocRows.join("")}</section>`;
 
-		const tocChapter: Chapter = {
-			id: "toc-front-matter",
-			title: "Table of Contents",
-			subtitle: "Front Matter",
-			pageStart: 1,
-			content: tocHtml,
-		};
-
-		setChapters([tocChapter, ...contentChapters]);
-		setActiveChapterId("toc-front-matter");
+		handleUpdateChapter(targetChapter.id, {
+			content: `${tocSection}${cleanedHtml}`,
+		});
 		setWorkspaceMode("edit");
 	};
 
