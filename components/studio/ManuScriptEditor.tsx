@@ -337,6 +337,7 @@ function paginateHtmlByDom(
 	const pendingGlobalRangeRef = useRef<CrossPageRange | null>(null);
 	const crossPageSelectionRef = useRef<CrossPageRange | null>(null);
 	const pendingContentRef = useRef<string | null>(null);
+	const pendingPageHtmlRef = useRef(new Map<number, string>());
 
 	const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
 	const formatDropdownRef = useRef<HTMLDivElement>(null);
@@ -1199,6 +1200,10 @@ function paginateHtmlByDom(
 	} as const;
 
 	const [pages, setPages] = useState<string[]>([chapter.content || ""]);
+	const pagesRef = useRef(pages);
+	useLayoutEffect(() => {
+		pagesRef.current = pages;
+	}, [pages]);
 
 	useLayoutEffect(() => {
 		const header = firstPageHeaderRef.current;
@@ -1310,19 +1315,41 @@ function paginateHtmlByDom(
 			clearTimeout(reflowTimeoutRef.current);
 			reflowTimeoutRef.current = null;
 		}
-		const content = pendingContentRef.current;
+		const pageChanges = pendingPageHtmlRef.current;
+		const content =
+			pendingContentRef.current ??
+			(pageChanges.size > 0
+				? pagesRef.current
+						.map(
+							(pageHtml, index) =>
+								pageChanges.get(index) ?? pageRefs.current[index]?.innerHTML ?? pageHtml
+						)
+						.join("")
+				: null);
 		pendingContentRef.current = null;
+		pageChanges.clear();
 		if (content !== null) pushHistoryAndUpdate(content);
 	};
 
 	useEffect(
 		() => () => {
 			if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
-			if (pendingContentRef.current !== null) {
+			const pageChanges = pendingPageHtmlRef.current;
+			if (pendingContentRef.current !== null || pageChanges.size > 0) {
 				updateChapterRef.current(chapterIdRef.current, {
-					content: pendingContentRef.current,
+					content:
+						pendingContentRef.current ??
+						pagesRef.current
+							.map(
+								(pageHtml, index) =>
+									pageChanges.get(index) ??
+									pageRefs.current[index]?.innerHTML ??
+									pageHtml
+							)
+							.join(""),
 				});
 			}
+			pageChanges.clear();
 		},
 		[]
 	);
@@ -1332,23 +1359,9 @@ function paginateHtmlByDom(
 			reflowFromPageRef.current = pageIndex;
 			pendingCaretOffsetRef.current = getGlobalCaretOffset(pageIndex);
 			pendingGlobalRangeRef.current = null;
-			pendingContentRef.current = pages
-				.map((pageHtml, idx) =>
-					idx === pageIndex ? newHtml : pageRefs.current[idx]?.innerHTML ?? pageHtml
-				)
-				.join("");
-
-			const pageElement = pageRefs.current[pageIndex];
-			const isOverflowing =
-				pageElement !== null &&
-				pageElement !== undefined &&
-				pageElement.scrollHeight > pageElement.clientHeight;
-			if (isOverflowing) {
-				commitPendingContent();
-			} else {
-				if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
-				reflowTimeoutRef.current = setTimeout(commitPendingContent, 280);
-			}
+			pendingPageHtmlRef.current.set(pageIndex, newHtml);
+			if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
+			reflowTimeoutRef.current = setTimeout(commitPendingContent, 280);
 		};
 
 		useLayoutEffect(() => {
@@ -1380,6 +1393,9 @@ function paginateHtmlByDom(
 		}, [pages, restoreGlobalCaretOffset, restoreGlobalSelection]);
 
 		const applyRichFormat = (command: RichCommand) => {
+			if (formatTarget === "body") {
+				captureSelection(activePageIdxRef.current);
+			}
 			const selectedRange = crossPageSelectionRef.current;
 			const selection = window.getSelection();
 
@@ -1450,10 +1466,10 @@ function paginateHtmlByDom(
 		if(e.key === "Tab"){
 			const anchor = window.getSelection()?.anchorNode;
 			const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
-			if(el?.closest("li")){
+			if (el?.closest("li") || !el?.closest("td, th")) {
 				e.preventDefault();
 				applyRichFormat(e.shiftKey ? "outdent" : "indent");
-				return;;
+				return;
 			}
 		}
 
