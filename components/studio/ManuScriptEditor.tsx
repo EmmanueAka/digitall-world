@@ -17,6 +17,10 @@ import {
 	Undo2,
 	List,
 	ListOrdered,
+	Strikethrough,
+	Underline,
+	Indent,
+	Outdent,
 	Table,
 } from "lucide-react";
 import {Chapter, TrimSize, TRIM_SIZE_OPTIONS, PageLayoutConfig, PageNumberFormat, PageNumberPosition, PageNumberStyle, HeadingStyleKey} from "./types";
@@ -49,10 +53,16 @@ interface ManuscriptEditorProps {
 type RichCommand =
 	| "bold"
 	| "italic"
+	| "underline"
+	| "strikeThrough"
 	| "justifyLeft"
 	| "justifyCenter"
 	| "justifyRight"
-	| "justifyFull";
+	| "justifyFull"
+	| "insertUnorderedList"
+	| "insertOrderedList"
+	| "indent"
+	| "outdent";
 
 type FormatTarget = "body" | "header" | "footer" | "pageNumber";
 
@@ -142,6 +152,7 @@ function paginateHtmlByDom(
 		}
 	};
 	const getTargetParent = (sourceParent: Node): HTMLElement => {
+
 		const ancestors: Element[] = [];
 		let current: Node | null = sourceParent;
 		while (current && current !== sourceContainer) {
@@ -156,13 +167,31 @@ function paginateHtmlByDom(
 			let clone = clonedNodes.get(ancestor);
 			if (!clone || clone.parentElement !== parent) {
 				clone = ancestor.cloneNode(false) as HTMLElement;
+
+				// Continue <ol> numbering accurately when a list splits across pages
+				if (ancestor.tagName === "OL" && sourceParent instanceof Element) {
+					const activeLi = sourceParent.closest("li");
+					if (activeLi && activeLi.parentElement === ancestor) {
+						const allItems = Array.from(ancestor.children).filter(
+							(el) => el.tagName === "LI"
+						);
+						const itemIndex = allItems.indexOf(activeLi);
+						const baseStart = parseInt(ancestor.getAttribute("start") || "1", 10);
+						if (itemIndex > 0) {
+							clone.setAttribute("start", String(baseStart + itemIndex));
+						}
+					}
+				}
+
 				parent.appendChild(clone);
 				clonedNodes.set(ancestor, clone);
 			}
 			parent = clone;
 		}
+
 		return parent;
 	};
+
 	const splitTextOnCurrentPage = (source: Text, value: string): void => {
 		const parent = source.parentNode;
 		if (!parent || !value) return;
@@ -308,6 +337,22 @@ function paginateHtmlByDom(
 	const pendingGlobalRangeRef = useRef<CrossPageRange | null>(null);
 	const crossPageSelectionRef = useRef<CrossPageRange | null>(null);
 	const pendingContentRef = useRef<string | null>(null);
+
+	const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
+	const formatDropdownRef = useRef<HTMLDivElement>(null);
+	const [activeFormats, setActiveFormats] = useState<{
+		bold: boolean;
+		italic: boolean;
+		underline: boolean;
+		strikeThrough: boolean;
+		listType: "ul" | "ol" | null;
+	}>({
+		bold: false,
+		italic: false,
+		underline: false,
+		strikeThrough: false,
+		listType: null,
+	})
 
 	const reflowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const reflowFromPageRef = useRef<number>(0);
@@ -657,10 +702,27 @@ function paginateHtmlByDom(
 			){
 				setIsTableMenuOpen(false)
 			}
+			if(formatDropdownRef.current && !formatDropdownRef.current.contains(e.target as Node)){
+				setIsFontMenuOpen(false);
+			}
 		}
 		document.addEventListener("mousedown", handleClickOutside);
 		return () => document.removeEventListener("mousedown", handleClickOutside)
 	}, []);
+
+	const syncActiveFormats = (node?: Node | null ) => {
+		const anchor = node ?? window.getSelection()?.anchorNode ?? null;
+		const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
+		const listParent = el?.closest("ul, ol");
+
+		setActiveFormats({
+			bold: document.queryCommandState("bold"),
+			italic: document.queryCommandState("italic"),
+			underline: document.queryCommandState("underline"),
+			strikeThrough: document.queryCommandState("strikeThrough"),
+			listType: listParent?.tagName === "UL" ? "ul" : listParent?.tagName === "OL" ? "ol" : null,
+		})
+	}
 
 	const insertImageDataUrl = (dataUrl: string, altText = "Diagram", mediaId?: string) => {
 		const pageIdx = activePageIdxRef.current;
@@ -923,7 +985,9 @@ function paginateHtmlByDom(
 
 		if (anchorNode && el?.contains(anchorNode)) {
 			syncFontControls(anchorNode);
+			syncActiveFormats(anchorNode)
 		}
+
 	};
 
 	const applySelectionStyle = (styles: { fontFamily?: string; fontSize?: string }) => {
@@ -1315,54 +1379,83 @@ function paginateHtmlByDom(
 			}
 		}, [pages, restoreGlobalCaretOffset, restoreGlobalSelection]);
 
-	const applyRichFormat = (command: RichCommand) => {
-		const selectedRange = crossPageSelectionRef.current;
-		const selection = window.getSelection();
-		if (selectedRange && selectedRange.startOffset !== selectedRange.endOffset && selection) {
-			let pageStartOffset = 0;
-			pageRefs.current.forEach((element) => {
-				if (!element) return;
-				const pageEndOffset = pageStartOffset + (element.textContent?.length ?? 0);
-				const localStart = Math.max(0, selectedRange.startOffset - pageStartOffset);
-				const localEnd = Math.min(pageEndOffset, selectedRange.endOffset) - pageStartOffset;
-				if (localEnd > localStart) {
-					const start = getPositionWithinPage(element, localStart);
-					const end = getPositionWithinPage(element, localEnd);
-					const range = document.createRange();
-					element.focus({ preventScroll: true });
-					range.setStart(start.node, start.offset);
-					range.setEnd(end.node, end.offset);
-					selection.removeAllRanges();
-					selection.addRange(range);
-					document.execCommand(command, false);
-				}
-				pageStartOffset = pageEndOffset;
-			});
-			pendingGlobalRangeRef.current = selectedRange;
-			pendingCaretOffsetRef.current = null;
+		const applyRichFormat = (command: RichCommand) => {
+			const selectedRange = crossPageSelectionRef.current;
+			const selection = window.getSelection();
+
+			if (selectedRange && selectedRange.startOffset !== selectedRange.endOffset && selection) {
+				let pageStartOffset = 0;
+				pageRefs.current.forEach((element) => {
+					if (!element) return;
+					const pageEndOffset = pageStartOffset + (element.textContent?.length ?? 0);
+					const localStart = Math.max(0, selectedRange.startOffset - pageStartOffset);
+					const localEnd = Math.min(pageEndOffset, selectedRange.endOffset) - pageStartOffset;
+					if (localEnd > localStart) {
+						const start = getPositionWithinPage(element, localStart);
+						const end = getPositionWithinPage(element, localEnd);
+						const range = document.createRange();
+						element.focus({ preventScroll: true });
+						range.setStart(start.node, start.offset);
+						range.setEnd(end.node, end.offset);
+						selection.removeAllRanges();
+						selection.addRange(range);
+						document.execCommand(command, false);
+					}
+					pageStartOffset = pageEndOffset;
+				});
+				syncActiveFormats();
+				pendingGlobalRangeRef.current = selectedRange;
+				pendingCaretOffsetRef.current = null;
+				pendingContentRef.current = pageRefs.current
+					.map((element) => element?.innerHTML ?? "")
+					.join("");
+				commitPendingContent();
+				return;
+			}
+
+			const pageIdx = activePageIdxRef.current;
+			const element = pageRefs.current[pageIdx];
+			if (!element) return;
+			element.focus({ preventScroll: true });
+
+			if (!element.innerHTML.trim()) {
+				element.innerHTML = "<p><br></p>";
+				const range = document.createRange();
+				range.selectNodeContents(element.firstChild!);
+				range.collapse(true);
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+			}
+
+			document.execCommand(command, false);
+			syncActiveFormats();
 			pendingContentRef.current = pageRefs.current
-				.map((element) => element?.innerHTML ?? "")
+				.map((page, idx) => (idx === pageIdx ? element.innerHTML : page?.innerHTML ?? ""))
 				.join("");
 			commitPendingContent();
-			return;
-		}
+		};
 
-		const pageIdx = activePageIdxRef.current;
-		const element = pageRefs.current[pageIdx];
-		if (!element) return;
-		element.focus({ preventScroll: true });
-		document.execCommand(command, false);
-		pendingContentRef.current = pageRefs.current
-			.map((page, idx) => (idx === pageIdx ? element.innerHTML : page?.innerHTML ?? ""))
-			.join("");
-		commitPendingContent();
-	};
-
-	const handlePageKeyDown = (
+		const handlePageKeyDown = (
 		e: React.KeyboardEvent<HTMLDivElement>,
 		pageIndex: number
 		) => {
 		const mod = e.metaKey || e.ctrlKey;
+
+		if (mod && e.key.toLowerCase() === "u"){
+			e.preventDefault();
+			applyRichFormat("underline");
+			return
+		}
+
+		if(e.key === "Tab"){
+			const anchor = window.getSelection()?.anchorNode;
+			const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
+			if(el?.closest("li")){
+				e.preventDefault();
+				applyRichFormat(e.shiftKey ? "outdent" : "indent");
+				return;;
+			}
+		}
 
 		if (mod && e.key.toLowerCase() === "a") {
 			e.preventDefault();
@@ -1966,15 +2059,21 @@ function paginateHtmlByDom(
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
+					{/* Quick Bold & Italic */}
 					<button
 						type="button"
 						onMouseDown={(e) => {
 							e.preventDefault();
 							applyRichFormat("bold");
+							syncActiveFormats();
 						}}
 						title="Bold (Ctrl+B)"
 						aria-label="Bold"
-						className="p-1.5 rounded text-slate-600 hover:bg-slate-100"
+						className={`p-1.5 rounded ${
+							activeFormats.bold
+								? "bg-[#f4fafe] text-[#0a3d62]"
+								: "text-slate-600 hover:bg-slate-100"
+						}`}
 					>
 						<Bold className="w-4 h-4" />
 					</button>
@@ -1983,13 +2082,178 @@ function paginateHtmlByDom(
 						onMouseDown={(e) => {
 							e.preventDefault();
 							applyRichFormat("italic");
+							syncActiveFormats();
 						}}
 						title="Italic (Ctrl+I)"
 						aria-label="Italic"
-						className="p-1.5 rounded text-slate-600 hover:bg-slate-100"
+						className={`p-1.5 rounded ${
+							activeFormats.italic
+								? "bg-[#f4fafe] text-[#0a3d62]"
+								: "text-slate-600 hover:bg-slate-100"
+						}`}
 					>
 						<Italic className="w-4 h-4" />
 					</button>
+
+					{/* Compact Format & Lists Menu (Underline, Strikethrough, Bullets, Numbering, Indent) */}
+					<div ref={formatDropdownRef} className="relative">
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								syncActiveFormats();
+								setIsFormatMenuOpen((prev) => !prev);
+								setIsFontMenuOpen(false);
+								setIsSizeMenuOpen(false);
+							}}
+							aria-label="Text & List Formatting"
+							className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border transition ${
+								isFormatMenuOpen ||
+								activeFormats.underline ||
+								activeFormats.strikeThrough ||
+								activeFormats.listType !== null
+									? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
+									: "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+							}`}
+						>
+							<span>Format</span>
+							<ChevronDown className="w-3 h-3 text-slate-400" />
+						</button>
+
+						{isFormatMenuOpen && (
+							<div
+								onMouseDown={(e) => e.preventDefault()}
+								className="absolute left-0 top-full mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl z-40 py-1.5 text-xs"
+							>
+								{/* Text Decoration Section */}
+								<div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+									Text Style
+								</div>
+								<button
+									type="button"
+									onClick={() => {
+										applyRichFormat("underline");
+										syncActiveFormats();
+										setIsFormatMenuOpen(false);
+									}}
+									className={`w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#f4fafe] ${
+										activeFormats.underline
+											? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
+											: "text-slate-700"
+									}`}
+								>
+				<span className="flex items-center gap-2">
+					<Underline className="w-3.5 h-3.5" />
+					Underline
+				</span>
+									<span className="text-[10px] text-slate-400">Ctrl+U</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => {
+										applyRichFormat("strikeThrough");
+										syncActiveFormats();
+										setIsFormatMenuOpen(false);
+									}}
+									className={`w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#f4fafe] ${
+										activeFormats.strikeThrough
+											? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
+											: "text-slate-700"
+									}`}
+								>
+				<span className="flex items-center gap-2">
+					<Strikethrough className="w-3.5 h-3.5" />
+					Strikethrough
+				</span>
+									{activeFormats.strikeThrough && <span className="text-[#0a3d62]">✓</span>}
+								</button>
+
+								<div className="my-1 border-t border-slate-100" />
+
+								{/* Lists & Numbering Section */}
+								<div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+									Lists &amp; Numbering
+								</div>
+								<button
+									type="button"
+									onClick={() => {
+										applyRichFormat("insertUnorderedList");
+										syncActiveFormats();
+										setIsFormatMenuOpen(false);
+									}}
+									className={`w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#f4fafe] ${
+										activeFormats.listType === "ul"
+											? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
+											: "text-slate-700"
+									}`}
+								>
+				<span className="flex items-center gap-2">
+					<List className="w-3.5 h-3.5" />
+					Bulleted List
+				</span>
+									{activeFormats.listType === "ul" && <span className="text-[#0a3d62]">✓</span>}
+								</button>
+
+								<button
+									type="button"
+									onClick={() => {
+										applyRichFormat("insertOrderedList");
+										syncActiveFormats();
+										setIsFormatMenuOpen(false);
+									}}
+									className={`w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#f4fafe] ${
+										activeFormats.listType === "ol"
+											? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
+											: "text-slate-700"
+									}`}
+								>
+				<span className="flex items-center gap-2">
+					<ListOrdered className="w-3.5 h-3.5" />
+					Numbered List
+				</span>
+									{activeFormats.listType === "ol" && <span className="text-[#0a3d62]">✓</span>}
+								</button>
+
+								<div className="my-1 border-t border-slate-100" />
+
+								{/* Indentation Section */}
+								<div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+									Indentation
+								</div>
+								<button
+									type="button"
+									onClick={() => {
+										applyRichFormat("indent");
+										setIsFormatMenuOpen(false);
+									}}
+									className="w-full px-3 py-1.5 flex items-center justify-between text-slate-700 hover:bg-[#f4fafe]"
+								>
+				<span className="flex items-center gap-2">
+					<Indent className="w-3.5 h-3.5" />
+					Increase Indent
+				</span>
+									<span className="text-[10px] text-slate-400">Tab</span>
+								</button>
+
+								<button
+									type="button"
+									onClick={() => {
+										applyRichFormat("outdent");
+										setIsFormatMenuOpen(false);
+									}}
+									className="w-full px-3 py-1.5 flex items-center justify-between text-slate-700 hover:bg-[#f4fafe]"
+								>
+				<span className="flex items-center gap-2">
+					<Outdent className="w-3.5 h-3.5" />
+					Decrease Indent
+				</span>
+									<span className="text-[10px] text-slate-400">Shift+Tab</span>
+								</button>
+							</div>
+						)}
+					</div>
+
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
@@ -2489,13 +2753,14 @@ function paginateHtmlByDom(
 												? "Begin typing or upload a manuscript..."
 												: ""
 										}
-										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
+										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
 											ALIGN_CLASS_MAP[textAlign]
 										} ${
 											isFirstPage && dropCapsEnabled
 												? "first-letter:text-4xl first-letter:font-bold first-letter:text-[#0a3d62] first-letter:mr-1"
 												: ""
 										}`}
+
 									/>
 								</div>
 
