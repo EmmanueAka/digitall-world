@@ -66,12 +66,21 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					<button
 						key={panel}
 						type="button"
+						aria-label={
+							panel === "inspector" && mobilePanel === "inspector"
+								? "Hide tools"
+								: label
+						}
 						aria-pressed={mobilePanel === panel}
 						onClick={() => {
-							setMobilePanel(panel);
-							if (panel === "cover" || panel === "preview") {
-								studio.setWorkspaceMode(panel);
-							} else if (panel === "editor") {
+							const nextPanel =
+								panel === "inspector" && mobilePanel === "inspector"
+									? "editor"
+									: panel;
+							setMobilePanel(nextPanel);
+							if (nextPanel === "cover" || nextPanel === "preview") {
+								studio.setWorkspaceMode(nextPanel);
+							} else if (nextPanel === "editor") {
 								studio.setWorkspaceMode("edit");
 							}
 						}}
@@ -81,7 +90,9 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 								: "bg-slate-100 text-slate-700"
 						}`}
 					>
-						{label}
+						{panel === "inspector" && mobilePanel === "inspector"
+							? "Hide"
+							: label}
 					</button>
 				))}
 			</nav>
@@ -163,7 +174,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				</section>
 
 				{/* Right Inspector */}
-				<div className="min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6">
+				<div className={`${mobilePanel === "inspector" ? "block" : "hidden"} lg:block min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6`}>
 					<StudioInspector
 						activeTab={studio.inspectorTab}
 						onSelectTab={(tab) => {

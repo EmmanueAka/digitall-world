@@ -15,6 +15,9 @@ import {
 	ChevronDown,
 	Redo2,
 	Undo2,
+	List,
+	ListOrdered,
+	Table,
 } from "lucide-react";
 import {Chapter, TrimSize, TRIM_SIZE_OPTIONS, PageLayoutConfig, PageNumberFormat, PageNumberPosition, PageNumberStyle, HeadingStyleKey} from "./types";
 import { getPageGeometry } from "@/utils/pageDimension";
@@ -67,6 +70,7 @@ function paginateHtmlByDom(
 	otherPageContentHeight: number,
 	fontSizePx: number,
 	lineHeightPx: number,
+	textAlignment: "left" | "center" | "right" | "justify",
 	hasDropCap = false
 ): string[] {
 	if (typeof document === "undefined") return [htmlContent || ""];
@@ -83,6 +87,7 @@ function paginateHtmlByDom(
 		font-size: ${fontSizePx}px;
 		line-height: ${lineHeightPx}px;
 		font-family: 'Lora', Georgia, serif;
+		text-align: ${textAlignment};
 		white-space: pre-wrap;
 		word-break: break-word;
 		overflow-wrap: anywhere;
@@ -124,7 +129,7 @@ function paginateHtmlByDom(
 	const pageHasContent = () =>
 		Boolean(
 			measurer.textContent?.trim() ||
-				measurer.querySelector("img, figure, br, hr")
+				measurer.querySelector("img, figure, table, br, hr")
 		);
 	const removeEmptyAncestors = (sourceParent: Node) => {
 		let current: Node | null = sourceParent;
@@ -171,18 +176,6 @@ function paginateHtmlByDom(
 		target = getTargetParent(parent);
 
 		const tokens = value.split(/(\s+)/).filter(Boolean);
-		const approxLInes = Math.max(1, Math.floor(currentPageLimit / lineHeightPx));
-		const approxChars = approxLInes * Math.max(25, Math.floor(contentWidthPx / (fontSizePx * 0.52)));
-
-		let charCount = 0;
-		let estTokenIdx = tokens.length;;
-		for (let i = 0; i < tokens.length; i++){
-			charCount += tokens[i].length;
-			if(charCount >= approxChars){
-				estTokenIdx = i + 1;
-				break;
-			}
-		}
 		let low = 0;
 		let high = tokens.length;
 		let bestFit = 0;
@@ -246,7 +239,7 @@ function paginateHtmlByDom(
 		if (node.nodeType !== Node.ELEMENT_NODE) return;
 
 		const element = node as HTMLElement;
-		if (["IMG", "FIGURE", "BR", "HR"].includes(element.tagName)) {
+		if (["IMG", "FIGURE", "TABLE", "BR", "HR"].includes(element.tagName)) {
 			const parent = getTargetParent(element.parentNode || sourceContainer);
 			const hadPageContent = pageHasContent();
 			const clone = element.cloneNode(true);
@@ -340,11 +333,15 @@ function paginateHtmlByDom(
 
 	const selectedImgElRef = useRef<HTMLImageElement | null>(null);
 	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify");
+	const [isTableMenuOpen, setIsTableMenuOpen] = useState(false);
+	const [tableHover, setTableHover] = useState<{rows: number; cols: number}>({rows: 3, cols: 3,})
+		const [selectedTable, setSelectedTable] = useState<{pageIdx: number; top: number; left: number} | null>(null)
 	const [selectedImage, setSelectedImage] = useState<{
 		pageIdx: number;
 		top: number;
 		left: number;
 	} | null>(null);
+
 
 	const [isFontMenuOpen, setIsFontMenuOpen] = useState(false)
 	const [fontSearch, setFontSearch] = useState("")
@@ -359,6 +356,9 @@ function paginateHtmlByDom(
 	const printableWidth = pageGeo.widthPx - pageGeo.marginX * 2;
 	const headerFooterReserve = 82;
 	const [firstPageHeaderHeight, setFirstPageHeaderHeight] = useState(0);
+
+	const tableDropDownRef = useRef<HTMLDivElement>(null)
+		const selectedTableCellRef = useRef<HTMLTableCellElement | null>(null)
 
 	const computedLineHeight = Math.round(BASE_FONT_SIZE * lineSpacing);
 
@@ -463,6 +463,98 @@ function paginateHtmlByDom(
 		selection?.addRange(range);
 		activePageIdxRef.current = end.pageIndex;
 	}, [getPositionAtGlobalOffset]);
+
+	const getTextLineRects = (element: HTMLElement) => {
+		const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		const lines: Array<{ top: number; bottom: number; left: number; right: number }> = [];
+		let node = walker.nextNode();
+		while (node) {
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			for (const rect of Array.from(range.getClientRects())) {
+				if (rect.height === 0 || rect.width === 0) continue;
+				const line = lines.find((candidate) => Math.abs(candidate.top - rect.top) < 2);
+				if (line) {
+					line.top = Math.min(line.top, rect.top);
+					line.bottom = Math.max(line.bottom, rect.bottom);
+					line.left = Math.min(line.left, rect.left);
+					line.right = Math.max(line.right, rect.right);
+				} else {
+					lines.push({
+						top: rect.top,
+						bottom: rect.bottom,
+						left: rect.left,
+						right: rect.right,
+					});
+				}
+			}
+			node = walker.nextNode();
+		}
+		return lines.sort((first, second) => first.top - second.top || first.left - second.left);
+	};
+
+	const moveCaretToPageEdge = (
+		pageIndex: number,
+		edge: "start" | "end",
+		clientX?: number,
+		extendSelection = false
+	) => {
+		const element = pageRefs.current[pageIndex];
+		if (!element) return;
+		const selection = window.getSelection();
+		const anchorNode = selection?.anchorNode;
+		const anchorOffset = selection?.anchorOffset ?? 0;
+		const sourcePageIndex = activePageIdxRef.current;
+
+		let position: { node: Node; offset: number } | null = null;
+		const lines = getTextLineRects(element);
+		const line = edge === "start" ? lines[0] : lines[lines.length - 1];
+		if (line && clientX !== undefined) {
+			const x = Math.max(line.left, Math.min(clientX, line.right));
+			const y = (line.top + line.bottom) / 2;
+			const point = document.caretPositionFromPoint(x, y);
+			if (point && element.contains(point.offsetNode)) {
+				position = { node: point.offsetNode, offset: point.offset };
+			} else {
+				const legacyDocument = document as Document & {
+					caretRangeFromPoint?: (x: number, y: number) => Range | null;
+				};
+				const pointRange = legacyDocument.caretRangeFromPoint?.(x, y);
+				if (pointRange && element.contains(pointRange.startContainer)) {
+					position = {
+						node: pointRange.startContainer,
+						offset: pointRange.startOffset,
+					};
+				}
+			}
+		}
+
+		if (!position) {
+			position = getPositionWithinPage(
+				element,
+				edge === "start" ? 0 : element.textContent?.length ?? 0
+			);
+		}
+
+		element.focus({ preventScroll: true });
+		if (extendSelection && selection && anchorNode) {
+			selection.setBaseAndExtent(
+				sourcePageIndex < pageIndex ? anchorNode : position.node,
+				sourcePageIndex < pageIndex ? anchorOffset : position.offset,
+				sourcePageIndex < pageIndex ? position.node : anchorNode,
+				sourcePageIndex < pageIndex ? position.offset : anchorOffset
+			);
+		} else {
+			const range = document.createRange();
+			range.setStart(position.node, position.offset);
+			range.collapse(true);
+			selection?.removeAllRanges();
+			selection?.addRange(range);
+		}
+		activePageIdxRef.current = pageIndex;
+		if (!extendSelection) crossPageSelectionRef.current = null;
+		cardRefs.current[pageIndex]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+	};
 	useEffect(() => {
 		const fitPageToPhone = () => {
 			if (window.innerWidth >= 640 || !deskRef.current) return;
@@ -561,6 +653,10 @@ function paginateHtmlByDom(
 			if(sizeDropdownRef.current && !sizeDropdownRef.current.contains(e.target as Node)){
 				setIsSizeMenuOpen(false)
 			}
+			if(tableDropDownRef.current && !tableDropDownRef.current.contains(e.target as Node)
+			){
+				setIsTableMenuOpen(false)
+			}
 		}
 		document.addEventListener("mousedown", handleClickOutside);
 		return () => document.removeEventListener("mousedown", handleClickOutside)
@@ -586,6 +682,154 @@ function paginateHtmlByDom(
 		}
 		setSelectedImage(null);
 	};
+
+	const clearSelectedTable = () => {
+		selectedTableCellRef.current = null;
+		setSelectedTable(null);
+	}
+
+	const updateSelectedTablePosition = (cellEl: HTMLTableCellElement | null, pageIdx: number)=> {
+		const desk = deskRef.current;
+		if(!desk || !cellEl || !document.body.contains(cellEl)) return;
+
+		const tableEl = cellEl.closest("table")
+
+		if (!tableEl) return;
+
+		selectedTableCellRef.current = cellEl;
+		const deskRect = desk.getBoundingClientRect();
+		const tableRect = tableEl.getBoundingClientRect();
+
+		setSelectedTable({
+			pageIdx,
+			top: Math.max(12, tableRect.top - deskRect.top + desk.scrollTop - 42),
+			left: Math.max(16, tableRect.left - deskRect.left + tableRect.width / 2),
+		});
+	}
+
+	const insertTable = (rows: number, cols: number) => {
+		const pageIdx = activePageIdxRef.current;
+		const el = pageRefs.current[pageIdx];
+		if(!el) return;
+
+		el.focus({ preventScroll: true });
+
+		const headerCells = Array.from({ length: cols }).map(
+			(_, c) =>
+				`<th style="border: 1px solid #cbd5e1; background-color: #f8fafc; padding: 6px 8px; text-align: left; font-weight: 600;">Header ${c + 1}</th>`
+		)
+			.join("");
+
+		const bodyRows = Array.from({ length: Math.max(1, rows - 1) })
+			.map(() => {
+				const cells = Array.from({ length: cols })
+					.map(
+						() =>
+							`<td style="border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top;">Cell</td>`
+					)
+					.join("");
+				return `<tr>${cells}</tr>`;
+			})
+			.join("")
+		const tableHtml = `<table style="width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.92em; table-layout: fixed;"><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table><p><br></p>`;
+
+		document.execCommand("insertHTML", false, tableHtml);
+		handlePageHtmlChange(pageIdx, el.innerHTML);
+	}
+
+		const handleTableAction = (
+			action: "addRow" | "deleteRow" | "addCol" | "deleteCol" | "deleteTable"
+		) => {
+			const cell = selectedTableCellRef.current;
+			if (!selectedTable || !cell) return;
+			const { pageIdx } = selectedTable;
+
+			const table = cell.closest("table");
+			const row = cell.closest("tr");
+			const pageEl = pageRefs.current[pageIdx];
+			if (!table || !row || !pageEl) return;
+
+			if (action === "deleteTable") {
+				table.remove();
+				clearSelectedTable();
+				handlePageHtmlChange(pageIdx, pageEl.innerHTML);
+				return;
+			}
+
+			const rowIndex = row.rowIndex;
+			const colIndex = cell.cellIndex;
+
+			if (action === "addRow") {
+				const targetSection = row.parentElement?.tagName === "THEAD"
+					? table.tBodies[0] || table
+					: row.parentElement || table;
+				const insertIndex = row.parentElement?.tagName === "THEAD" ? 0 : row.sectionRowIndex + 1;
+				const newRow = (targetSection as HTMLTableSectionElement).insertRow(insertIndex);
+
+				for (let c = 0; c < row.cells.length; c++) {
+					const newCell = newRow.insertCell(c);
+					newCell.style.cssText =
+						"border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top;";
+					newCell.textContent = "Cell";
+				}
+			} else if (action === "deleteRow") {
+				if (table.rows.length <= 1) {
+					table.remove();
+					clearSelectedTable();
+				} else {
+					table.deleteRow(rowIndex);
+					const nextRow = table.rows[Math.min(rowIndex, table.rows.length - 1)];
+					const nextCell = nextRow?.cells[Math.min(colIndex, nextRow.cells.length - 1)];
+					if (nextCell) selectedTableCellRef.current = nextCell;
+				}
+			} else if (action === "addCol") {
+				Array.from(table.rows).forEach((tr, rIdx) => {
+					const isHeader = tr.parentElement?.tagName === "THEAD" || rIdx === 0;
+					const newCell = document.createElement(isHeader ? "th" : "td");
+					newCell.style.cssText = isHeader
+						? "border: 1px solid #cbd5e1; background-color: #f8fafc; padding: 6px 8px; text-align: left; font-weight: 600;"
+						: "border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top;";
+					newCell.textContent = isHeader ? `Header ${colIndex + 2}` : "Cell";
+
+					const refCell = tr.cells[colIndex + 1] || null;
+					tr.insertBefore(newCell, refCell);
+				});
+			} else if (action === "deleteCol") {
+				if (row.cells.length <= 1) {
+					table.remove();
+					clearSelectedTable();
+				} else {
+					Array.from(table.rows).forEach((tr) => {
+						if (tr.cells[colIndex]) tr.deleteCell(colIndex);
+					});
+					const nextCell = row.cells[Math.min(colIndex, row.cells.length - 1)];
+					if (nextCell) selectedTableCellRef.current = nextCell;
+				}
+			}
+
+			const tables = Array.from(pageEl.querySelectorAll("table"));
+			const tableIndex = tables.indexOf(table);
+			const targetRowIdx = selectedTableCellRef.current?.closest("tr")?.rowIndex ?? 0;
+			const targetColIdx = selectedTableCellRef.current?.cellIndex ?? 0;
+
+			handlePageHtmlChange(pageIdx, pageEl.innerHTML);
+
+			if (tableIndex >= 0){
+				requestAnimationFrame(() => {
+					const updatedTable = pageRefs.current[pageIdx]?.querySelectorAll("table")[tableIndex];
+					const updatedCell = updatedTable?.rows[targetRowIdx]?.cells[targetColIdx] ?? null;
+					if(updatedCell){
+						updateSelectedTablePosition(updatedCell, pageIdx)
+					}
+				})
+			}
+
+			if (selectedTableCellRef.current && document.body.contains(selectedTableCellRef.current)) {
+				requestAnimationFrame(() =>
+					updateSelectedTablePosition(selectedTableCellRef.current!, pageIdx)
+				);
+			}
+		};
 
 	const updateSelectedImagePosition = (imgEl: HTMLImageElement, pageIdx: number) => {
 		const desk = deskRef.current;
@@ -724,19 +968,38 @@ function paginateHtmlByDom(
 					document.execCommand("fontName", false, styles.fontFamily);
 				}
 				if (styles.fontSize) {
-					const oldFontElements = new Set(element.querySelectorAll('font[size="7"]'));
-					document.execCommand("fontSize", false, "7");
-					element.querySelectorAll('font[size="7"]').forEach((fontElement) => {
-						if (oldFontElements.has(fontElement)) return;
-						const span = document.createElement("span");
-						span.style.fontSize = styles.fontSize!;
-						span.style.lineHeight = "1.4";
-						span.innerHTML = fontElement.innerHTML;
-						span.querySelectorAll<HTMLElement>("[style*='font-size']").forEach((child) => {
-							child.style.fontSize = "";
-						});
-						fontElement.replaceWith(span);
-					});
+					const textNodes: Text[] = [];
+					const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+					let node = walker.nextNode();
+					while (node) {
+						textNodes.push(node as Text);
+						node = walker.nextNode();
+					}
+
+					let withinSelection = false;
+					for (const textNode of textNodes) {
+						if (!withinSelection) {
+							if (textNode !== range.startContainer) continue;
+							withinSelection = true;
+						}
+
+						const startOffset =
+							textNode === range.startContainer ? range.startOffset : 0;
+						const endOffset =
+							textNode === range.endContainer ? range.endOffset : textNode.length;
+						if (endOffset > startOffset) {
+							const selectedText =
+								startOffset === 0 ? textNode : textNode.splitText(startOffset);
+							if (endOffset - startOffset < selectedText.length) {
+								selectedText.splitText(endOffset - startOffset);
+							}
+							const span = document.createElement("span");
+							span.style.fontSize = styles.fontSize;
+							selectedText.parentNode?.insertBefore(span, selectedText);
+							span.append(selectedText);
+						}
+						if (textNode === range.endContainer) break;
+					}
 				}
 			}
 			pageStartOffset = pageEndOffset;
@@ -749,6 +1012,15 @@ function paginateHtmlByDom(
 			.join("");
 		commitPendingContent();
 	};
+
+	const applyFontSize = (size: number) => {
+		if (formatTarget === "body") {
+			captureSelection(activePageIdxRef.current);
+		}
+		setFontSize(size);
+		applySelectionStyle({ fontSize: `${size}px` });
+	};
+
 	const handleResizeSelectedImage = (widthPercent: string) => {
 		const el = selectedImgElRef.current;
 		if (!selectedImage || !el) return;
@@ -897,7 +1169,8 @@ function paginateHtmlByDom(
 					nextPagesBodyHeight,
 					nextPagesBodyHeight,
 					BASE_FONT_SIZE,
-					computedLineHeight
+					computedLineHeight,
+					textAlign
 				);
 				return [...untouchedPrefix, ...reflowedTail];
 			}
@@ -909,6 +1182,7 @@ function paginateHtmlByDom(
 			nextPagesBodyHeight,
 			BASE_FONT_SIZE,
 			computedLineHeight,
+			textAlign,
 			dropCapsEnabled
 		);
 			return currentPages.length === nextPages.length &&
@@ -922,6 +1196,8 @@ function paginateHtmlByDom(
 		page1BodyHeight,
 		nextPagesBodyHeight,
 		computedLineHeight,
+		dropCapsEnabled,
+		textAlign,
 	]);
 
 	useEffect(() => {
@@ -1007,7 +1283,7 @@ function paginateHtmlByDom(
 				commitPendingContent();
 			} else {
 				if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
-				reflowTimeoutRef.current = setTimeout(commitPendingContent, 600);
+				reflowTimeoutRef.current = setTimeout(commitPendingContent, 280);
 			}
 		};
 
@@ -1019,11 +1295,6 @@ function paginateHtmlByDom(
 				if (!element) return;
 
 				const isFocused = document.activeElement === element;
-				const isOverflowing = element.scrollHeight > element.clientHeight + 1;
-
-				if (isFocused && !isOverflowing && !pendingGlobalRangeRef.current) {
-					return;
-				}
 
 				if (element.innerHTML !== pageHtml) {
 					element.innerHTML = pageHtml;
@@ -1093,6 +1364,21 @@ function paginateHtmlByDom(
 		) => {
 		const mod = e.metaKey || e.ctrlKey;
 
+		if (mod && e.key.toLowerCase() === "a") {
+			e.preventDefault();
+			const totalTextLength = pages.reduce(
+				(total, _, pageIndex) =>
+					total + (pageRefs.current[pageIndex]?.textContent?.length ?? 0),
+				0
+			);
+			if (totalTextLength > 0) {
+				const fullDocumentRange = { startOffset: 0, endOffset: totalTextLength };
+				crossPageSelectionRef.current = fullDocumentRange;
+				restoreGlobalSelection(fullDocumentRange);
+			}
+			return;
+		}
+
 		if (mod && e.key.toLowerCase() === "z") {
 			e.preventDefault();
 			if (e.shiftKey) handleRedo();
@@ -1117,6 +1403,22 @@ function paginateHtmlByDom(
 
 		const activeCrossRange = crossPageSelectionRef.current;
 
+		if (
+			activeCrossRange &&
+			activeCrossRange.startOffset !== activeCrossRange.endOffset &&
+			!e.shiftKey &&
+			(e.key === "ArrowLeft" || e.key === "ArrowRight")
+		) {
+			e.preventDefault();
+			restoreGlobalCaretOffset(
+				e.key === "ArrowLeft"
+					? Math.min(activeCrossRange.startOffset, activeCrossRange.endOffset)
+					: Math.max(activeCrossRange.startOffset, activeCrossRange.endOffset)
+			);
+			crossPageSelectionRef.current = null;
+			return;
+		}
+
 		if(
 			activeCrossRange &&
 			activeCrossRange.startOffset !== activeCrossRange.endOffset &&
@@ -1131,6 +1433,85 @@ function paginateHtmlByDom(
 				e.preventDefault();
 				deleteGlobalRange(activeCrossRange,e.key);
 				return;
+			}
+		}
+
+		// Inside handlePageKeyDown:
+		if (e.key === "Tab") {
+			const selection = window.getSelection();
+			const anchor = selection?.anchorNode;
+			const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
+			const currentCell = el?.closest("td, th") as HTMLTableCellElement | null;
+			const table = currentCell?.closest("table");
+
+			if (currentCell && table) {
+				e.preventDefault();
+				const cells = Array.from(table.querySelectorAll("th, td")) as HTMLTableCellElement[];
+				const idx = cells.indexOf(currentCell);
+				const nextCell = cells[e.shiftKey ? idx - 1 : idx + 1];
+
+				if (nextCell) {
+					const range = document.createRange();
+					range.selectNodeContents(nextCell);
+					selection?.removeAllRanges();
+					selection?.addRange(range);
+					updateSelectedTablePosition(nextCell, pageIndex);
+				}
+				return;
+			}
+		}
+
+
+		const selection = window.getSelection();
+		if (selection?.isCollapsed && selection.rangeCount > 0) {
+			const range = selection.getRangeAt(0);
+			const currentElement = pageRefs.current[pageIndex];
+			if (currentElement?.contains(range.startContainer)) {
+				const precedingText = range.cloneRange();
+				precedingText.selectNodeContents(currentElement);
+				precedingText.setEnd(range.startContainer, range.startOffset);
+				const followingText = range.cloneRange();
+				followingText.selectNodeContents(currentElement);
+				followingText.setStart(range.endContainer, range.endOffset);
+				const atStart = precedingText.toString().length === 0;
+				const atEnd = followingText.toString().length === 0;
+
+				if (e.key === "ArrowLeft" && atStart && pageIndex > 0) {
+					e.preventDefault();
+					moveCaretToPageEdge(pageIndex - 1, "end", undefined, e.shiftKey);
+					return;
+				}
+				if (e.key === "ArrowRight" && atEnd && pageIndex < pages.length - 1) {
+					e.preventDefault();
+					moveCaretToPageEdge(pageIndex + 1, "start", undefined, e.shiftKey);
+					return;
+				}
+
+				if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+					const currentLines = getTextLineRects(currentElement);
+					const caretRect = range.getBoundingClientRect();
+					const isFirstLine =
+						currentLines.length > 0 &&
+						caretRect.top <= currentLines[0].top + 2;
+					const isLastLine =
+						currentLines.length > 0 &&
+						caretRect.bottom >= currentLines[currentLines.length - 1].bottom - 2;
+
+					if (e.key === "ArrowUp" && isFirstLine && pageIndex > 0) {
+						e.preventDefault();
+						moveCaretToPageEdge(pageIndex - 1, "end", caretRect.left, e.shiftKey);
+						return;
+					}
+					if (
+						e.key === "ArrowDown" &&
+						isLastLine &&
+						pageIndex < pages.length - 1
+					) {
+						e.preventDefault();
+						moveCaretToPageEdge(pageIndex + 1, "start", caretRect.left, e.shiftKey);
+						return;
+					}
+				}
 			}
 		}
 
@@ -1275,6 +1656,60 @@ function paginateHtmlByDom(
 
 			{/* Rich Formatting & Layout Toolbar */}
 			<div className="shrink-0 z-20 bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+				{/* Insert Table Grid Picker */}
+				<div ref={tableDropDownRef} className="relative">
+					<button
+						type="button"
+						onMouseDown={(e) => {
+							e.preventDefault();
+							setIsTableMenuOpen((prev) => !prev);
+							setIsFontMenuOpen(false);
+							setIsSizeMenuOpen(false);
+						}}
+						title="Insert Table"
+						aria-label="Insert Table"
+						className="p-1.5 rounded text-slate-600 hover:bg-slate-100 flex items-center gap-1 text-xs font-medium"
+					>
+						<Table className="w-4 h-4" />
+					</button>
+
+					{isTableMenuOpen && (
+						<div
+							onMouseDown={(e) => e.preventDefault()}
+							className="absolute left-0 top-full mt-1 p-2.5 bg-white border border-slate-200 rounded-lg shadow-xl z-40 w-44"
+						>
+							<div className="text-[11px] font-semibold text-slate-600 mb-1.5 text-center tabular-nums">
+								{tableHover.rows} × {tableHover.cols} Table
+							</div>
+							<div className="grid grid-cols-6 gap-1">
+								{Array.from({ length: 36 }).map((_, idx) => {
+									const r = Math.floor(idx / 6) + 1;
+									const c = (idx % 6) + 1;
+									const isActive = r <= tableHover.rows && c <= tableHover.cols;
+									return (
+										<button
+											key={idx}
+											type="button"
+											onMouseEnter={() => setTableHover({ rows: r, cols: c })}
+											onClick={() => {
+												insertTable(r, c);
+												setIsTableMenuOpen(false);
+											}}
+											aria-label={`Insert ${r} by ${c} table`}
+											className={`w-5 h-5 border rounded-xs transition ${
+												isActive
+													? "bg-[#0a3d62]/20 border-[#0a3d62]"
+													: "bg-slate-50 border-slate-200 hover:border-slate-400"
+											}`}
+										/>
+									);
+								})}
+							</div>
+						</div>
+					)}
+				</div>
+
+
 				<div className="flex flex-wrap items-center gap-2">
 					<select
 						value={trimSize || '6" × 9"'}
@@ -1443,7 +1878,7 @@ function paginateHtmlByDom(
 																{isSelected && (
 																	<span className="text-[10px] font-sans text-[#0a3d62]">
 													✓
-												</span>
+														</span>
 																)}
 															</button>
 														);
@@ -1465,8 +1900,7 @@ function paginateHtmlByDom(
 								e.preventDefault();
 								const minFontSize = formatTarget === "body" ? 12 : 8;
 								const nextSize = Number(Math.max(minFontSize, fontSize - 0.5).toFixed(1));
-								setFontSize(nextSize);
-								applySelectionStyle({ fontSize: `${nextSize}px` });
+								applyFontSize(nextSize);
 							}}
 							title="Decrease Font Size"
 							aria-label="Decrease Font Size"
@@ -1497,8 +1931,7 @@ function paginateHtmlByDom(
 							onMouseDown={(e) => {
 								e.preventDefault();
 								const nextSize = Number(Math.min(36, fontSize + 0.5).toFixed(1));
-								setFontSize(nextSize);
-								applySelectionStyle({ fontSize: `${nextSize}px` });
+								applyFontSize(nextSize);
 							}}
 							title="Increase Font Size"
 							aria-label="Increase Font Size"
@@ -1515,8 +1948,7 @@ function paginateHtmlByDom(
 										type="button"
 										onMouseDown={(e) => {
 											e.preventDefault();
-											setFontSize(preset);
-											applySelectionStyle({ fontSize: `${preset}px` });
+											applyFontSize(preset);
 											setIsSizeMenuOpen(false);
 										}}
 										className={`w-full text-left px-3 py-1 text-xs tabular-nums hover:bg-[#f4fafe] ${
@@ -1760,7 +2192,10 @@ function paginateHtmlByDom(
 			{/* Isolated Scrollable Page Desk */}
 			<div
 				ref={deskRef}
-				onClick={clearSelectedImage}
+				onClick={() => {
+					clearSelectedTable();
+					clearSelectedImage();
+				}}
 				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-3 sm:p-8 bg-slate-200/75"
 			>
 				{selectedImage && (
@@ -1827,6 +2262,63 @@ function paginateHtmlByDom(
 						</button>
 					</div>
 				)}
+
+
+				{selectedTable && (
+					<div
+						style={{
+							top: `${selectedTable.top}px`,
+							left: `${selectedTable.left}px`,
+							transform: "translateX(-50%)",
+						}}
+						onMouseDown={(e) => e.preventDefault()}
+						className="absolute z-30 bg-slate-900 text-white rounded-lg shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs border border-slate-700 whitespace-nowrap"
+					>
+						<button
+							type="button"
+							onClick={() => handleTableAction("addRow")}
+							className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
+						>
+							+ Row
+						</button>
+						<button
+							type="button"
+							onClick={() => handleTableAction("deleteRow")}
+							className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+						>
+							− Row
+						</button>
+
+						<span className="h-3.5 w-px bg-slate-700 mx-0.5" />
+
+						<button
+							type="button"
+							onClick={() => handleTableAction("addCol")}
+							className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
+						>
+							+ Col
+						</button>
+						<button
+							type="button"
+							onClick={() => handleTableAction("deleteCol")}
+							className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+						>
+							− Col
+						</button>
+
+						<span className="h-3.5 w-px bg-slate-700 mx-0.5" />
+
+						<button
+							type="button"
+							onClick={() => handleTableAction("deleteTable")}
+							className="px-2 py-0.5 rounded bg-rose-600/90 hover:bg-rose-600 text-white font-medium"
+						>
+							Delete Table
+						</button>
+					</div>
+				)}
+
+
 
 				<div
 					style={{
@@ -1957,15 +2449,20 @@ function paginateHtmlByDom(
 										onClick={(e) => {
 											e.stopPropagation();
 											const target = e.target as HTMLElement;
+											const tableCell = target.closest("td, th") as HTMLTableCellElement | null;
+
 											if (target.tagName === "IMG") {
-												updateSelectedImagePosition(
-													target as HTMLImageElement,
-													idx
-												);
+												clearSelectedTable();
+												updateSelectedImagePosition(target as HTMLImageElement, idx);
+											} else if (tableCell) {
+												clearSelectedImage();
+												updateSelectedTablePosition(tableCell, idx);
 											} else {
 												clearSelectedImage();
+												clearSelectedTable();
 											}
 										}}
+
 										onPaste={(e) => handlePaste(e, idx)}
 										contentEditable
 										suppressContentEditableWarning
@@ -1985,6 +2482,7 @@ function paginateHtmlByDom(
 											fontSize: `${BASE_FONT_SIZE}px`,
 											lineHeight: `${computedLineHeight}px`,
 											fontFamily: "'Lora', Georgia, serif",
+											flexShrink: 0,
 										}}
 										data-placeholder={
 											isFirstPage
