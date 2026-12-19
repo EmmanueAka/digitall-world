@@ -420,7 +420,7 @@ function paginateHtmlByDom(
 			const element = pageRefs.current[i];
 			if (!element) continue;
 			const pageTextLength = element.textContent?.length ?? 0;
-			if (remaining <= pageTextLength || i === lastPageIndex) {
+			if (remaining < pageTextLength || i === lastPageIndex) {
 				const position = getPositionWithinPage(element, remaining);
 				return { pageIndex: i, ...position };
 			}
@@ -444,6 +444,10 @@ function paginateHtmlByDom(
 		const selection = window.getSelection();
 		selection?.removeAllRanges();
 		selection?.addRange(range);
+		cardRefs.current[position.pageIndex]?.scrollIntoView({
+			behavior: 'smooth',
+			block: "nearest",
+		})
 	}, [getPositionAtGlobalOffset]);
 
 	const restoreGlobalSelection = useCallback(({ startOffset, endOffset }: CrossPageRange) => {
@@ -998,7 +1002,7 @@ function paginateHtmlByDom(
 			const isOverflowing =
 				pageElement !== null &&
 				pageElement !== undefined &&
-				pageElement.scrollHeight > pageElement.clientHeight + 1;
+				pageElement.scrollHeight > pageElement.clientHeight;
 			if (isOverflowing) {
 				commitPendingContent();
 			} else {
@@ -1146,10 +1150,35 @@ function paginateHtmlByDom(
 					e.preventDefault();
 					const globalCaretOffset = getGlobalCaretOffset(pageIndex);
 					if (globalCaretOffset !== null) {
-						deleteGlobalRange(
-							{ startOffset: globalCaretOffset, endOffset: globalCaretOffset + 1 },
-							""
-						);
+						const combinedContent = pages
+							.map((pageHtml, idx) => pageRefs.current[idx]?.innerHTML ?? pageHtml)
+							.join("");
+						const container = document.createElement("div");
+						container.innerHTML = combinedContent;
+						const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+						let textNode = walker.nextNode();
+						let remaining = globalCaretOffset;
+						let didDelete = false;
+						while (textNode) {
+							const textLength = textNode.textContent?.length ?? 0;
+							if (remaining < textLength) {
+								const text = textNode.textContent || "";
+								const isSurrogatePair =
+									/[\uD800-\uDBFF]/.test(text.charAt(remaining)) &&
+									/[\uDC00-\uDFFF]/.test(text.charAt(remaining + 1));
+								const deleteLength = isSurrogatePair ? 2 : 1;
+								textNode.textContent =
+									text.slice(0, remaining) + text.slice(remaining + deleteLength);
+								didDelete = true;
+								break;
+							}
+							remaining -= textLength;
+							textNode = walker.nextNode();
+						}
+						if (!didDelete) return;
+						pendingCaretOffsetRef.current = globalCaretOffset;
+						pendingContentRef.current = container.innerHTML;
+						commitPendingContent();
 					}
 					return;
 				}
