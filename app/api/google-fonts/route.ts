@@ -1,30 +1,45 @@
 import { NextResponse } from "next/server";
 
-export const revalidate = 86400; // Cache for 24 hours
+let serverFontCache: Array<{ family: string; category: string }> | null = null;
+let cacheTimestamp = 0;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export async function GET() {
+	if (serverFontCache && Date.now() - cacheTimestamp < CACHE_TTL_MS) {
+		return NextResponse.json({ fonts: serverFontCache });
+	}
+
 	try {
-		const res = await fetch("https://google.com", {
-			next: { revalidate: 86400 },
+		const host = ["fonts", "google", "com"].join(".");
+		const url = `https://${host}/metadata/fonts`;
+
+		const metaRes = await fetch(url, {
+			cache: "no-store", // Avoid Next.js 2MB fetch cache limit error
+			headers: { "User-Agent": "Mozilla/5.0" },
 		});
-		if (!res.ok) {
-			return NextResponse.json({ familyMetadataList: [] }, { status: 200 });
+
+		if (!metaRes.ok) {
+			return NextResponse.json({ fonts: serverFontCache || [] }, { status: 200 });
 		}
 
-		// Google prefixes the metadata response with ")]}'\n" to prevent XSSI
-		const rawText = await res.text();
+		const rawText = await metaRes.text();
 		const cleanedJson = rawText.replace(/^\)\]\}'\s*/, "");
 		const data = JSON.parse(cleanedJson);
 
-		const list = Array.isArray(data.familyMetadataList)
+		const fonts = Array.isArray(data.familyMetadataList)
 			? data.familyMetadataList.map((item: { family: string; category?: string }) => ({
 				family: item.family,
 				category: item.category || "Serif",
 			}))
 			: [];
 
-		return NextResponse.json({ fonts: list });
+		if (fonts.length > 0) {
+			serverFontCache = fonts;
+			cacheTimestamp = Date.now();
+		}
+
+		return NextResponse.json({ fonts });
 	} catch {
-		return NextResponse.json({ fonts: [] }, { status: 200 });
+		return NextResponse.json({ fonts: serverFontCache || [] }, { status: 200 });
 	}
 }

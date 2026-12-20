@@ -1311,6 +1311,22 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 		fetchAllGoogleFonts().then((list) => setFontOptions(list));
 	}, []);
 
+	useEffect(() => {
+		const query = fontSearch.trim().toLocaleLowerCase();
+		if (!isFontMenuOpen || query.length < 2) return;
+
+		const matches = fontOptions.filter((font) =>
+			font.name.toLocaleLowerCase().includes(query)
+		);
+		const font =
+			matches.find((match) => match.name.toLocaleLowerCase() === query) ??
+			(matches.length === 1 ? matches[0] : null);
+		if (!font) return;
+
+		const timeout = setTimeout(() => loadGoogleFont(font.name), 250);
+		return () => clearTimeout(timeout);
+	}, [fontOptions, fontSearch, isFontMenuOpen]);
+
 	const handleFontChange = (fontName: string) => {
 		loadGoogleFont(fontName);
 		setSelectedFontName(fontName);

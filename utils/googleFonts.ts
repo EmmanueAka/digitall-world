@@ -55,6 +55,7 @@ export const BOOK_GOOGLE_FONTS: BookFontOption[] = [
 ];
 
 const loadedFonts = new Set<string>();
+const loadingFonts = new Set<string>();
 let cachedFullFontList: BookFontOption[] | null = null;
 
 /**
@@ -62,17 +63,32 @@ let cachedFullFontList: BookFontOption[] | null = null;
  * into <head> on demand so any selected font renders immediately.
  */
 export function loadGoogleFont(fontName: string): void {
-	if (typeof document === "undefined" || !fontName || loadedFonts.has(fontName)) {
+	if (
+		typeof document === "undefined" ||
+		!fontName ||
+		loadedFonts.has(fontName) ||
+		loadingFonts.has(fontName)
+	) {
 		return;
 	}
 
-	loadedFonts.add(fontName);
 	const encodedFamily = encodeURIComponent(fontName).replace(/%20/g, "+");
-	const href = `https://googleapis.com{encodedFamily}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;
+	const host = ["fonts", "googleapis", "com"].join(".");
+	const href = `https://${host}/css2?family=${encodedFamily}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;
 
 	const link = document.createElement("link");
 	link.rel = "stylesheet";
 	link.href = href;
+	loadingFonts.add(fontName);
+	link.onload = () => {
+		loadingFonts.delete(fontName);
+		loadedFonts.add(fontName);
+	};
+	link.onerror = () => {
+		loadingFonts.delete(fontName);
+		link.remove();
+		console.error(`[google-fonts] Failed to load stylesheet for "${fontName}".`);
+	};
 	document.head.appendChild(link);
 }
 
@@ -91,7 +107,9 @@ export async function fetchAllGoogleFonts(): Promise<BookFontOption[]> {
 		const data = await res.json();
 		const items: Array<{ family: string; category?: string }> = Array.isArray(data.fonts)
 			? data.fonts
-			: [];
+			: Array.isArray(data.familyMetadataList)
+				? data.familyMetadataList
+				: [];
 
 		if (items.length === 0) return BOOK_GOOGLE_FONTS;
 
@@ -132,3 +150,4 @@ export async function fetchAllGoogleFonts(): Promise<BookFontOption[]> {
 		return BOOK_GOOGLE_FONTS;
 	}
 }
+
