@@ -23,13 +23,20 @@ export type HeadingStyleKey =
 	| "classic-serif"
 	| "modern-editorial"
 	| "minimal-centered"
-	| "ornamental-chapter";
+	| "ornamental-chapter"
+	| "dramatic-act-scene";
 
 export type BookTemplateKey =
 	| "literary-novel"
 	| "executive-nonfiction"
 	| "academic-textbook"
-	| "devotional-memoir";
+	| "devotional-memoir"
+	| "dramatic-script"
+	| "modern-nonfiction"
+	| "classic-literary"
+	| "editorial-article"
+	| "devotional-minimal";
+
 
 export interface Chapter {
 	id: string;
@@ -257,6 +264,9 @@ export interface PageLayoutConfig {
 export interface BookInteriorTemplate {
 	key: BookTemplateKey;
 	name: string;
+	genreBadge: string;
+	description: string;
+	lineSpacing: number;
 	tagline: string;
 	trimSize: TrimSize;
 	paperStock: PaperStock;
@@ -269,12 +279,16 @@ export const BOOK_INTERIOR_TEMPLATES: BookInteriorTemplate[] = [
 	{
 		key: "literary-novel",
 		name: "Classic Literary Novel",
-		tagline: "5.25×8\" • Drop caps • Centered page numbers",
+		genreBadge: "Fiction & Memoir",
+		tagline: '5.25×8" • Drop caps • Centered page numbers',
+		description: "Warm cream stock with classic serif openings, drop caps, and airy reading rhythm.",
+		lineSpacing: 1.75,
 		trimSize: '5.25" × 8"',
 		paperStock: "60# Cream",
 		dropCaps: true,
 		headingStyle: "classic-serif",
 		pageLayout: {
+			showPageNumbers: true,
 			pageNumberStyle: "numeric",
 			pageNumberFormat: "number-only",
 			pageNumberPosition: "footer-center",
@@ -283,13 +297,17 @@ export const BOOK_INTERIOR_TEMPLATES: BookInteriorTemplate[] = [
 	},
 	{
 		key: "executive-nonfiction",
-		name: "Executive Non-Fiction",
-		tagline: "6×9\" Trade • Modern header • Running title",
+		name: "Executive Hardback",
+		genreBadge: "Economics & Strategy",
+		tagline: '6×9" Trade • Modern header • Running title',
+		description: "Modern economic hardback layout with accent-bar headings and clean top-right pagination.",
+		lineSpacing: 1.35,
 		trimSize: '6" × 9"',
 		paperStock: "50# White",
 		dropCaps: false,
 		headingStyle: "modern-editorial",
 		pageLayout: {
+			showPageNumbers: true,
 			pageNumberStyle: "numeric",
 			pageNumberFormat: "page-x",
 			pageNumberPosition: "header-right",
@@ -299,12 +317,16 @@ export const BOOK_INTERIOR_TEMPLATES: BookInteriorTemplate[] = [
 	{
 		key: "academic-textbook",
 		name: "Academic & Technical Manual",
-		tagline: "7×10\" • Clean layout • Page X of Y footer",
+		genreBadge: "Academic & Reference",
+		tagline: '7×10" • Clean layout • Page X of Y footer',
+		description: "Wide-format instructional grid with centered section headers and full page-count footers.",
+		lineSpacing: 1.5,
 		trimSize: '7" × 10"',
 		paperStock: "50# White",
 		dropCaps: false,
 		headingStyle: "minimal-centered",
 		pageLayout: {
+			showPageNumbers: true,
 			pageNumberStyle: "numeric",
 			pageNumberFormat: "page-x-of-y",
 			pageNumberPosition: "footer-right",
@@ -314,12 +336,111 @@ export const BOOK_INTERIOR_TEMPLATES: BookInteriorTemplate[] = [
 	{
 		key: "devotional-memoir",
 		name: "Devotional & Memoir",
-		tagline: "5.5×8.5\" • Ornamental title • Roman numerals option",
+		genreBadge: "Inspirational & Life",
+		tagline: '5.5×8.5" • Ornamental title • Dash numerals',
+		description: "Digest trim with ornamental chapter rules, drop caps, and balanced devotional spacing.",
+		lineSpacing: 1.62,
 		trimSize: '5.5" × 8.5"',
 		paperStock: "60# Cream",
 		dropCaps: true,
 		headingStyle: "ornamental-chapter",
 		pageLayout: {
+			showPageNumbers: true,
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "dash-x-dash",
+			pageNumberPosition: "footer-center",
+			hideNumberOnFirstPage: true,
+		},
+	},
+	{
+		key: "classic-literary",
+		name: "Trade Novel Standard",
+		genreBadge: "Bestseller Trade",
+		tagline: '6×9" Cream • Ornamental headings • Drop caps',
+		description: "Cream 6×9 stock, drop caps, centered serif chapter openings & running headers.",
+		trimSize: '6" × 9"',
+		paperStock: "60# Cream",
+		dropCaps: true,
+		headingStyle: "ornamental-chapter",
+		lineSpacing: 1.62,
+		pageLayout: {
+			showPageNumbers: true,
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "number-only",
+			pageNumberPosition: "footer-center",
+			hideNumberOnFirstPage: true,
+		},
+	},
+	{
+		key: "modern-nonfiction",
+		name: "Modern Business & Tech",
+		genreBadge: "Business & Tech",
+		tagline: '6×9" White • Accent-bar headings • Page X footer',
+		description: "Crisp white stock, bold accent-bar headings, clean headers & structured spacing.",
+		trimSize: '6" × 9"',
+		paperStock: "50# White",
+		dropCaps: false,
+		headingStyle: "modern-editorial",
+		lineSpacing: 1.5,
+		pageLayout: {
+			showPageNumbers: true,
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "page-x",
+			pageNumberPosition: "footer-right",
+			hideNumberOnFirstPage: false,
+		},
+	},
+	{
+		key: "dramatic-script",
+		name: "Stage & Screenplay",
+		genreBadge: "Act I • Scene 1",
+		tagline: '5.5×8.5" • Act & Scene banners • Roman numerals',
+		description: "Centered Act & Scene banners, generous dialogue spacing & clean stage-ready margins.",
+		trimSize: '5.5" × 8.5"',
+		paperStock: "60# Cream",
+		dropCaps: false,
+		headingStyle: "dramatic-act-scene",
+		lineSpacing: 1.45,
+		pageLayout: {
+			showPageNumbers: true,
+			pageNumberStyle: "roman",
+			pageNumberFormat: "dash-x-dash",
+			pageNumberPosition: "header-right",
+			hideNumberOnFirstPage: false,
+		},
+	},
+	{
+		key: "editorial-article",
+		name: "Editorial & Essay",
+		genreBadge: "Articles & Anthologies",
+		tagline: '6.14×9.21" Royal • Drop caps • Upper-rule headers',
+		description: "Royal octavo layout with drop caps, upper-rule headers & balanced justification.",
+		trimSize: '6.14" × 9.21"',
+		paperStock: "50# White",
+		dropCaps: true,
+		headingStyle: "classic-serif",
+		lineSpacing: 1.55,
+		pageLayout: {
+			showPageNumbers: true,
+			pageNumberStyle: "numeric",
+			pageNumberFormat: "number-only",
+			pageNumberPosition: "footer-center",
+			hideNumberOnFirstPage: false,
+		},
+	},
+	{
+		key: "devotional-minimal",
+		name: "Poetic & Devotional",
+		genreBadge: "Poetry & Reflection",
+		tagline: '5×8" Pocket • Airy line spacing • Minimal titles',
+		description: "Compact 5×8 digest format with airy line height and centered minimal titles.",
+		trimSize: '5" × 8"',
+		paperStock: "60# Cream",
+		dropCaps: false,
+		headingStyle: "minimal-centered",
+		lineSpacing: 1.75,
+		pageLayout: {
+			showPageNumbers: true,
 			pageNumberStyle: "numeric",
 			pageNumberFormat: "dash-x-dash",
 			pageNumberPosition: "footer-center",

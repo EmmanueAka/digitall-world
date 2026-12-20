@@ -20,7 +20,7 @@ interface ExtractedImageAsset {
 }
 
 export const CHAPTER_PATTERN =
-	/^(?:#{1,2}\s*)?(?:chapter|ch\.|part|section|module|unit|lesson)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*[:\-–—.]\s*.*)?$/i;
+	/^(?:#{1,2}\s*)?(?:chapter|ch\.|part|section|act|scene|article|module|unit|lesson)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*[:\-–—.]\s*.*)?$/i;
 
 
 /**

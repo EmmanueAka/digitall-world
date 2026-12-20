@@ -34,7 +34,7 @@ import {
 import { storeMediaAsset } from "@/utils/mediaStore";
 import {formatPageNumber} from "@/utils/pageNumbering";
 
-interface ManuscriptEditorProps {
+export interface ManuscriptEditorProps {
 	bookTitle: string;
 	chapter: Chapter;
 	trimSize?: TrimSize;
@@ -48,6 +48,12 @@ interface ManuscriptEditorProps {
 	onToggleDropCaps: () => void;
 	onTrimSizeChange?: (size: TrimSize) => void;
 	onUpdateChapter: (id: string, updates: Partial<Chapter>) => void;
+}
+
+export interface ManuscriptEditorHandle {
+	insertDesignBlock: (
+		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
+	) => void;
 }
 
 type RichCommand =
@@ -324,7 +330,8 @@ function paginateHtmlByDom(
 }
 
 
-	export default function ManuscriptEditor({
+const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEditorProps>(
+		function ManuscriptEditor({
 	                                         bookTitle,
 	                                         chapter,
 	                                         trimSize,
@@ -338,7 +345,7 @@ function paginateHtmlByDom(
 	                                         headingStyle="classic-serif",
 	                                         lineSpacing = 1.62,
 	                                         onLineSpacingChange
-                                         }: ManuscriptEditorProps) {
+                                         }, editorRef) {
 	const [zoom, setZoom] = useState(100);
 	const [fontSize, setFontSize] = useState(BASE_FONT_SIZE);
 
@@ -550,6 +557,27 @@ function paginateHtmlByDom(
 		}
 		return lines.sort((first, second) => first.top - second.top || first.left - second.left);
 	};
+
+		React.useImperativeHandle(editorRef, () => ({
+			insertDesignBlock: (blockType) => {
+				const pageIdx = activePageIdxRef.current;
+				const el = pageRefs.current[pageIdx];
+				if (!el) return;
+
+				el.focus({ preventScroll: true });
+
+				const snippets: Record<typeof blockType, string> = {
+					chapter: `<h1 data-chapter-heading="true">Chapter Title</h1><p>Begin your chapter narrative here...</p>`,
+					"act-scene": `<h1 data-chapter-heading="true">ACT I • SCENE 1</h1><p style="text-align:center;font-style:italic;color:#475569;margin-bottom:12px;">[Setting: Describe the location, time, and atmosphere]</p><p><strong>CHARACTER:</strong> Dialogue begins here...</p>`,
+					"article-lead": `<h1 data-chapter-heading="true">Article Headline</h1><p style="font-size:1.08em;color:#334155;font-style:italic;border-left:3px solid #d97706;padding-left:12px;margin-bottom:14px;">A compelling deck or summary lead paragraph that hooks the reader immediately.</p><p>Body copy starts here...</p>`,
+					"ornament-divider": `<div style="text-align:center;color:#b45309;letter-spacing:0.35em;margin:16px 0;user-select:none;">✦ &nbsp; ✦ &nbsp; ✦</div><p><br></p>`,
+					"pull-quote": `<blockquote style="margin:16px 12px;padding:10px 16px;border-left:3px solid #0a3d62;background:#f8fafc;font-style:italic;color:#1e293b;">“Insert a memorable quote, scripture, or key takeaway here.”</blockquote><p><br></p>`,
+				};
+
+				document.execCommand("insertHTML", false, snippets[blockType]);
+				handlePageHtmlChange(pageIdx, el.innerHTML);
+			},
+		}));
 
 	const moveCaretToPageEdge = (
 		pageIndex: number,
@@ -1463,7 +1491,60 @@ function paginateHtmlByDom(
 			commitPendingContent();
 		};
 
-		const handlePageKeyDown = (
+			const toggleFirstLineIndent = (direction: "indent" | "outdent") => {
+				const pageIdx = activePageIdxRef.current;
+				const element = pageRefs.current[pageIdx];
+				const selection = window.getSelection();
+				if (!element || !selection || selection.rangeCount === 0) return;
+
+				element.focus({ preventScroll: true });
+
+				// Ensure the page has a <p> block if completely empty
+				if (!element.innerHTML.trim()) {
+					element.innerHTML = "<p><br></p>";
+					const range = document.createRange();
+					range.selectNodeContents(element.firstChild!);
+					range.collapse(true);
+					selection.removeAllRanges();
+					selection.addRange(range);
+				}
+
+				// Find the closest block element (<p>, <div>, <h1>-<h6>) containing the caret
+				const anchorNode = selection.anchorNode;
+				const anchorEl =
+					anchorNode instanceof HTMLElement ? anchorNode : anchorNode?.parentElement;
+				let block = anchorEl?.closest("p, div, h1, h2, h3, blockquote") as HTMLElement | null;
+
+				// If the caret is directly inside the page container text node, wrap it in a <p>
+				if (!block || block === element) {
+					document.execCommand("formatBlock", false, "p");
+					const updatedAnchor = window.getSelection()?.anchorNode;
+					const updatedEl =
+						updatedAnchor instanceof HTMLElement
+							? updatedAnchor
+							: updatedAnchor?.parentElement;
+					block = updatedEl?.closest("p") as HTMLElement | null;
+				}
+
+				if (block && block !== element) {
+					const currentIndent = parseFloat(block.style.textIndent || "0");
+					if (direction === "indent") {
+						const nextIndent = Math.min(5.25, Number((currentIndent + 1.75).toFixed(2)));
+						block.style.textIndent = `${nextIndent}em`;
+					} else {
+						const nextIndent = Math.max(0, Number((currentIndent - 1.75).toFixed(2)));
+						block.style.textIndent = nextIndent > 0 ? `${nextIndent}em` : "";
+					}
+				}
+
+				pendingContentRef.current = pageRefs.current
+					.map((page, idx) => (idx === pageIdx ? element.innerHTML : page?.innerHTML ?? ""))
+					.join("");
+				commitPendingContent();
+			};
+
+
+			const handlePageKeyDown = (
 		e: React.KeyboardEvent<HTMLDivElement>,
 		pageIndex: number
 		) => {
@@ -1475,17 +1556,50 @@ function paginateHtmlByDom(
 			return
 		}
 
-		if(e.key === "Tab"){
-			const anchor = window.getSelection()?.anchorNode;
-			const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
-			if (el?.closest("li") || !el?.closest("td, th")) {
-				e.preventDefault();
-				applyRichFormat(e.shiftKey ? "outdent" : "indent");
-				return;
-			}
-		}
+				if (e.key === "Tab") {
+					const selection = window.getSelection();
+					const anchor = selection?.anchorNode;
+					const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
 
-		if (mod && e.key.toLowerCase() === "a") {
+					// 1. Inside a Table Cell -> Move to Next / Previous Cell
+					const currentCell = el?.closest("td, th") as HTMLTableCellElement | null;
+					const table = currentCell?.closest("table");
+					if (currentCell && table) {
+						e.preventDefault();
+						const cells = Array.from(table.querySelectorAll("th, td")) as HTMLTableCellElement[];
+						const idx = cells.indexOf(currentCell);
+						const nextCell = cells[e.shiftKey ? idx - 1 : idx + 1];
+
+						if (nextCell) {
+							const range = document.createRange();
+							range.selectNodeContents(nextCell);
+							selection?.removeAllRanges();
+							selection?.addRange(range);
+							updateSelectedTablePosition(nextCell, pageIndex);
+						}
+						return;
+					}
+
+					e.preventDefault();
+
+					// 2. Inside a Bulleted / Numbered List -> Nest / Un-nest List Item
+					if (el?.closest("li")) {
+						applyRichFormat(e.shiftKey ? "outdent" : "indent");
+						return;
+					}
+
+					// 3. Ctrl+Tab (or Cmd+Tab) -> Indent / Outdent the ENTIRE Block
+					if (mod) {
+						applyRichFormat(e.shiftKey ? "outdent" : "indent");
+						return;
+					}
+
+					// 4. Plain Tab / Shift+Tab -> Indent / Outdent ONLY the First Line of the Paragraph
+					toggleFirstLineIndent(e.shiftKey ? "outdent" : "indent");
+					return;
+				}
+
+				if (mod && e.key.toLowerCase() === "a") {
 			e.preventDefault();
 			const totalTextLength = pages.reduce(
 				(total, _, pageIndex) =>
@@ -1767,12 +1881,28 @@ function paginateHtmlByDom(
 
 	};
 	const HEADING_WRAPPER_STYLES: Record<HeadingStyleKey, string> = {
-		"classic-serif": "flex flex-col gap-0.5 mb-3 text-left border-b border-slate-200 pb-2",
-		"modern-editorial": "flex flex-col gap-0.5 mb-3 text-left border-l-4 border-[#0a3d62] pl-3",
-		"minimal-centered": "flex flex-col gap-1 mb-4 text-center items-center",
-		"ornamental-chapter": "flex flex-col gap-1 mb-4 text-center items-center border-y border-amber-700/30 py-2.5",
-	};
-	return (
+			"classic-serif": "flex flex-col gap-0.5 mb-3 text-left border-b border-slate-200 pb-2",
+			"modern-editorial": "flex flex-col gap-0.5 mb-3 text-left border-l-4 border-[#0a3d62] pl-3",
+			"minimal-centered": "flex flex-col gap-1 mb-4 text-center items-center",
+			"ornamental-chapter": "flex flex-col gap-1 mb-4 text-center items-center border-y border-amber-700/30 py-2.5",
+			"dramatic-act-scene": "flex flex-col gap-1 mb-4 text-center items-center bg-slate-50 border border-slate-200 py-3 px-4 tracking-widest uppercase",
+		};
+
+			const INLINE_H1_STYLES: Record<HeadingStyleKey, string> = {
+				"classic-serif":
+					"[&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:border-b [&_h1]:border-slate-200 [&_h1]:pb-2 [&_h1]:mb-4",
+				"modern-editorial":
+					"[&_h1]:text-xl [&_h1]:font-extrabold [&_h1]:text-[#0a3d62] [&_h1]:border-l-4 [&_h1]:border-[#0a3d62] [&_h1]:pl-3 [&_h1]:mb-4",
+				"minimal-centered":
+					"[&_h1]:text-lg [&_h1]:font-semibold [&_h1]:uppercase [&_h1]:tracking-[0.18em] [&_h1]:text-slate-800 [&_h1]:text-center [&_h1]:my-4",
+				"ornamental-chapter":
+					"[&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:text-center [&_h1]:border-y [&_h1]:border-amber-700/30 [&_h1]:py-3 [&_h1]:my-4",
+				"dramatic-act-scene":
+					"[&_h1]:text-base [&_h1]:font-bold [&_h1]:uppercase [&_h1]:tracking-[0.22em] [&_h1]:text-slate-900 [&_h1]:text-center [&_h1]:bg-slate-50 [&_h1]:border [&_h1]:border-slate-200 [&_h1]:py-2.5 [&_h1]:px-4 [&_h1]:my-4",
+			};
+
+
+			return (
 		<div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
 
 			{/* Rich Formatting & Layout Toolbar */}
@@ -2246,9 +2376,41 @@ function paginateHtmlByDom(
 								<div className="my-1 border-t border-slate-100" />
 
 								{/* Indentation Section */}
+
+								<div className="my-1 border-t border-slate-100" />
+
+								{/* Indentation Section */}
 								<div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
 									Indentation
 								</div>
+								<button
+									type="button"
+									onClick={() => {
+										toggleFirstLineIndent("indent");
+										setIsFormatMenuOpen(false);
+									}}
+									className="w-full px-3 py-1.5 flex items-center justify-between text-slate-700 hover:bg-[#f4fafe]"
+								>
+	<span className="flex items-center gap-2">
+		<Indent className="w-3.5 h-3.5" />
+		First-Line Indent
+	</span>
+									<span className="text-[10px] text-slate-400">Tab</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										toggleFirstLineIndent("outdent");
+										setIsFormatMenuOpen(false);
+									}}
+									className="w-full px-3 py-1.5 flex items-center justify-between text-slate-700 hover:bg-[#f4fafe]"
+								>
+	<span className="flex items-center gap-2">
+		<Outdent className="w-3.5 h-3.5" />
+		First-Line Outdent
+	</span>
+									<span className="text-[10px] text-slate-400">Shift+Tab</span>
+								</button>
 								<button
 									type="button"
 									onClick={() => {
@@ -2257,13 +2419,12 @@ function paginateHtmlByDom(
 									}}
 									className="w-full px-3 py-1.5 flex items-center justify-between text-slate-700 hover:bg-[#f4fafe]"
 								>
-				<span className="flex items-center gap-2">
-					<Indent className="w-3.5 h-3.5" />
-					Increase Indent
-				</span>
-									<span className="text-[10px] text-slate-400">Tab</span>
+	<span className="flex items-center gap-2">
+		<Indent className="w-3.5 h-3.5" />
+		Indent Whole Block
+	</span>
+									<span className="text-[10px] text-slate-400">Ctrl+Tab</span>
 								</button>
-
 								<button
 									type="button"
 									onClick={() => {
@@ -2272,12 +2433,13 @@ function paginateHtmlByDom(
 									}}
 									className="w-full px-3 py-1.5 flex items-center justify-between text-slate-700 hover:bg-[#f4fafe]"
 								>
-				<span className="flex items-center gap-2">
-					<Outdent className="w-3.5 h-3.5" />
-					Decrease Indent
-				</span>
-									<span className="text-[10px] text-slate-400">Shift+Tab</span>
+					<span className="flex items-center gap-2">
+						<Outdent className="w-3.5 h-3.5" />
+					Outdent Whole Block
+					</span>
+									<span className="text-[10px] text-slate-400">Ctrl+Shift+Tab</span>
 								</button>
+
 							</div>
 						)}
 					</div>
@@ -2877,4 +3039,6 @@ function paginateHtmlByDom(
 			</div>
 		</div>
 	);
-}
+});
+
+export default ManuscriptEditor;

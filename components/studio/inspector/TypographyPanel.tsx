@@ -25,6 +25,9 @@ interface TypographyPanelProps {
 	onHeadingStyleChange: (style: HeadingStyleKey) => void;
 	onApplyTemplate: (key: BookTemplateKey) => void;
 	onGenerateTOC: () => void;
+	onInsertBlock?: (
+		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
+	) => void;
 }
 
 const HEADING_DESIGNS: {
@@ -41,6 +44,11 @@ const HEADING_DESIGNS: {
 		key: "modern-editorial",
 		name: "Bold Left Accent",
 		previewClass: "text-left border-l-4 border-[#0a3d62] pl-2.5 font-sans",
+	},
+	{
+		key: "dramatic-act-scene",
+		name: "Act I • Scene 1",
+		previewClass: "text-center uppercase tracking-widest bg-slate-50 border border-slate-200 py-1 text-[10px]",
 	},
 	{
 		key: "minimal-centered",
@@ -73,6 +81,7 @@ export default function TypographyPanel({
 	                                        onHeadingStyleChange,
 	                                        onApplyTemplate,
 	                                        onGenerateTOC,
+											onInsertBlock
                                         }: TypographyPanelProps) {
 	const hasTOC = chapters.some((c) => c.id === "toc-front-matter");
 
@@ -133,6 +142,49 @@ export default function TypographyPanel({
 							</button>
 						);
 					})}
+				</div>
+			</section>
+			<section className="flex flex-col gap-2 pt-4 border-t border-slate-200">
+				<div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+					<Sparkles className="w-3.5 h-3.5 text-amber-600" />
+					<span>Insert Page &amp; Scene Blocks</span>
+				</div>
+				<div className="grid grid-cols-2 gap-1.5 text-xs">
+					<button
+						type="button"
+						onClick={() => onInsertBlock?.("chapter")}
+						className="p-2 rounded border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 text-left font-medium text-slate-700 transition"
+					>
+						+ New Chapter
+					</button>
+					<button
+						type="button"
+						onClick={() => onInsertBlock?.("act-scene")}
+						className="p-2 rounded border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 text-left font-medium text-slate-700 transition"
+					>
+						+ Act / Scene
+					</button>
+					<button
+						type="button"
+						onClick={() => onInsertBlock?.("article-lead")}
+						className="p-2 rounded border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 text-left font-medium text-slate-700 transition"
+					>
+						+ Article Lead
+					</button>
+					<button
+						type="button"
+						onClick={() => onInsertBlock?.("ornament-divider")}
+						className="p-2 rounded border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 text-left font-medium text-slate-700 transition"
+					>
+						+ Scene Break (✦)
+					</button>
+					<button
+						type="button"
+						onClick={() => onInsertBlock?.("pull-quote")}
+						className="col-span-2 p-2 rounded border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 text-left font-medium text-slate-700 transition"
+					>
+						+ Editorial Pull-Quote / Callout
+					</button>
 				</div>
 			</section>
 
@@ -262,6 +314,7 @@ export default function TypographyPanel({
 					))}
 				</div>
 			</section>
+
 		</div>
 	);
 }

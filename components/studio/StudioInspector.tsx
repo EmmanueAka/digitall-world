@@ -47,6 +47,9 @@ interface StudioInspectorProps {
 	onAuthorNameChange: (val: string) => void;
 	authorBio: string;
 	onAuthorBioChange: (val: string) => void;
+	onInsertBlock?: (
+		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
+	) => void;
 }
 
 export default function StudioInspector({
@@ -77,6 +80,7 @@ export default function StudioInspector({
 	                                        onAuthorNameChange,
 	                                        authorBio,
 	                                        onAuthorBioChange,
+											onInsertBlock
                                         }: StudioInspectorProps) {
 	return (
 		<aside className="bg-white border-l border-slate-200 flex flex-col">
@@ -140,6 +144,7 @@ export default function StudioInspector({
 					onHeadingStyleChange={onHeadingStyleChange}
 					onApplyTemplate={onApplyTemplate}
 					onGenerateTOC={onGenerateTOC}
+					onInsertBlock={onInsertBlock}
 				/>
 			)}
 

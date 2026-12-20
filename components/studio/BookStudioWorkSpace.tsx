@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 import { useBookProject } from "./hooks/useBookProject";
 import StudioHeader from "./StudioHeader";
 import ChapterSidebar from "./ChapterSideBar";
-import ManuscriptEditor from "./ManuScriptEditor";
+import ManuscriptEditor, {ManuscriptEditorHandle} from "./ManuScriptEditor";
 import CoverDesigner from "./CoverDesign";
 import ReaderPreview from "./StudioReaderPreview";
 import StudioInspector from "./StudioInspector";
@@ -17,6 +17,7 @@ interface BookStudioWorkspaceProps {
 export default function BookStudioWorkspace({ projectId }: BookStudioWorkspaceProps) {
 	const studio = useBookProject(projectId);
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	const editorRef = useRef<ManuscriptEditorHandle>(null);
 	const [mobilePanel, setMobilePanel] = useState<
 		"chapters" | "editor" | "inspector" | "cover" | "preview"
 	>("editor");
@@ -24,6 +25,8 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 	const openFilePicker = () => {
 		fileInputRef.current?.click();
 	};
+
+
 
 	return (
 		<div
@@ -123,6 +126,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				<section className={`${["editor", "cover", "preview"].includes(mobilePanel) ? "flex" : "hidden"} lg:flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-100/80`}>
 					{studio.workspaceMode === "edit" && (
 						<ManuscriptEditor
+							ref={editorRef}
 							key={studio.activeChapter.id}
 							bookTitle={studio.bookTitle}
 							chapter={studio.activeChapter}
@@ -137,6 +141,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 							onUpdatePageLayout={studio.handleUpdatePageLayout}
 							onToggleDropCaps={() => studio.setDropCapsEnabled((prev) => !prev)}
 							onUpdateChapter={studio.handleUpdateChapter}
+
 						/>
 					)}
 
@@ -196,6 +201,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						onHeadingStyleChange={studio.setHeadingStyle}
 						onApplyTemplate={studio.handleApplyBookTemplate}
 						onGenerateTOC={studio.handleGenerateTOC}
+						onInsertBlock={(type) => editorRef.current?.insertDesignBlock(type)}
 						coverTheme={studio.coverTheme}
 						onCoverThemeChange={studio.setCoverTheme}
 						subtitle={studio.subtitle}
