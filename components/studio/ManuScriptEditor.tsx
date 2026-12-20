@@ -744,7 +744,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 				setIsTableMenuOpen(false)
 			}
 			if(formatDropdownRef.current && !formatDropdownRef.current.contains(e.target as Node)){
-				setIsFontMenuOpen(false);
+				setIsFormatMenuOpen(false);
 			}
 		}
 		document.addEventListener("mousedown", handleClickOutside);
@@ -1032,24 +1032,21 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 	};
 
 	const applySelectionStyle = (styles: { fontFamily?: string; fontSize?: string }) => {
-		if (formatTarget !== "body") {
-			const layoutUpdates: Partial<PageLayoutConfig> = {};
-			if (formatTarget === "header") {
-				if (styles.fontFamily) layoutUpdates.headerFontFamily = styles.fontFamily;
-				if (styles.fontSize) layoutUpdates.headerFontSize = styles.fontSize;
-			} else if (formatTarget === "footer") {
-				if (styles.fontFamily) layoutUpdates.footerFontFamily = styles.fontFamily;
-				if (styles.fontSize) layoutUpdates.footerFontSize = styles.fontSize;
-			} else {
-				if (styles.fontFamily) layoutUpdates.pageNumberFontFamily = styles.fontFamily;
-				if (styles.fontSize) layoutUpdates.pageNumberFontSize = styles.fontSize;
+		const selectedRange = crossPageSelectionRef.current;
+		if (!selectedRange || selectedRange.startOffset === selectedRange.endOffset) {
+			const pageIdx = activePageIdxRef.current;
+			const el = pageRefs.current[pageIdx];
+			if (el && styles.fontFamily) {
+				el.focus({ preventScroll: true });
+				document.execCommand(
+					"fontName",
+					false,
+					styles.fontFamily.split(",")[0].replace(/['"]/g, "")
+				);
 			}
-			updateLayout(layoutUpdates);
 			return;
 		}
 
-		const selectedRange = crossPageSelectionRef.current;
-		if (!selectedRange || selectedRange.startOffset === selectedRange.endOffset) return;
 		const selection = window.getSelection();
 		if (!selection) return;
 
@@ -1069,10 +1066,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 				selection.removeAllRanges();
 				selection.addRange(range);
 
-				if (styles.fontFamily) {
-					document.execCommand("fontName", false, styles.fontFamily);
-				}
-				if (styles.fontSize) {
+				if (styles.fontFamily || styles.fontSize) {
 					const textNodes: Text[] = [];
 					const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
 					let node = walker.nextNode();
@@ -1099,7 +1093,8 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 								selectedText.splitText(endOffset - startOffset);
 							}
 							const span = document.createElement("span");
-							span.style.fontSize = styles.fontSize;
+							if (styles.fontSize) span.style.fontSize = styles.fontSize;
+							if (styles.fontFamily) span.style.fontFamily = styles.fontFamily;
 							selectedText.parentNode?.insertBefore(span, selectedText);
 							span.append(selectedText);
 						}
@@ -1116,7 +1111,9 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 			.map((element) => element?.innerHTML ?? "")
 			.join("");
 		commitPendingContent();
+
 	};
+
 
 	const applyFontSize = (size: number) => {
 		if (formatTarget === "body") {
@@ -1880,7 +1877,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 
 
 	};
-	const HEADING_WRAPPER_STYLES: Record<HeadingStyleKey, string> = {
+		const HEADING_WRAPPER_STYLES: Record<HeadingStyleKey, string> = {
 			"classic-serif": "flex flex-col gap-0.5 mb-3 text-left border-b border-slate-200 pb-2",
 			"modern-editorial": "flex flex-col gap-0.5 mb-3 text-left border-l-4 border-[#0a3d62] pl-3",
 			"minimal-centered": "flex flex-col gap-1 mb-4 text-center items-center",
@@ -1888,7 +1885,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 			"dramatic-act-scene": "flex flex-col gap-1 mb-4 text-center items-center bg-slate-50 border border-slate-200 py-3 px-4 tracking-widest uppercase",
 		};
 
-			const INLINE_H1_STYLES: Record<HeadingStyleKey, string> = {
+		const INLINE_H1_STYLES: Record<HeadingStyleKey, string> = {
 				"classic-serif":
 					"[&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:border-b [&_h1]:border-slate-200 [&_h1]:pb-2 [&_h1]:mb-4",
 				"modern-editorial":
@@ -1899,7 +1896,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 					"[&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:text-center [&_h1]:border-y [&_h1]:border-amber-700/30 [&_h1]:py-3 [&_h1]:my-4",
 				"dramatic-act-scene":
 					"[&_h1]:text-base [&_h1]:font-bold [&_h1]:uppercase [&_h1]:tracking-[0.22em] [&_h1]:text-slate-900 [&_h1]:text-center [&_h1]:bg-slate-50 [&_h1]:border [&_h1]:border-slate-200 [&_h1]:py-2.5 [&_h1]:px-4 [&_h1]:my-4",
-			};
+		};
 
 
 			return (
@@ -2077,14 +2074,17 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 						</button>
 
 						{isFontMenuOpen && (
-							<div className="absolute left-0 top-full mt-1 w-60 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
+							<div className="absolute left-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
 								{/* Search Input inside Dropdown */}
 								<div className="p-1.5 border-b border-slate-100 bg-slate-50">
 									<input
 										type="text"
+										autoFocus
 										value={fontSearch}
+										onMouseDown={(e) => e.stopPropagation()}
+										onKeyDown={(e) => e.stopPropagation()}
 										onChange={(e) => setFontSearch(e.target.value)}
-										placeholder="Search fonts..."
+										placeholder="Search Google Fonts..."
 										className="w-full text-xs px-2 py-1 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0a3d62]"
 									/>
 								</div>
@@ -2093,11 +2093,13 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 								<div className="max-h-64 overflow-y-auto py-1">
 									{(["Book Serif", "Modern Sans", "Classic Display", "Monospace"] as const).map(
 										(category) => {
-											const group = fontOptions.filter(
-												(f) =>
-													f.category === category &&
-													f.name.toLowerCase().includes(fontSearch.toLowerCase())
-											);
+											const group = fontOptions
+												.filter(
+													(f) =>
+														f.category === category &&
+														f.name.toLowerCase().includes(fontSearch.trim().toLowerCase())
+												)
+												.slice(0, 50);
 											if (group.length === 0) return null;
 
 											return (
@@ -2128,8 +2130,8 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 																<span className="truncate">{f.name}</span>
 																{isSelected && (
 																	<span className="text-[10px] font-sans text-[#0a3d62]">
-													✓
-														</span>
+																		✓
+																	</span>
 																)}
 															</button>
 														);
@@ -2370,7 +2372,8 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 					<ListOrdered className="w-3.5 h-3.5" />
 					Numbered List
 				</span>
-									{activeFormats.listType === "ol" && <span className="text-[#0a3d62]">✓</span>}
+									{activeFormats.listType === "ol" &&
+										<span className="text-[#0a3d62]">✓</span>}
 								</button>
 
 								<div className="my-1 border-t border-slate-100" />
@@ -2942,7 +2945,9 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 												? "Begin typing or upload a manuscript..."
 												: ""
 										}
-										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:mb-3 [&_h1]:mt-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-800 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
+										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_p]:mb-2.5 ${
+											INLINE_H1_STYLES[headingStyle]
+										} [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-800 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
 											ALIGN_CLASS_MAP[textAlign]
 										} ${
 											isFirstPage && dropCapsEnabled

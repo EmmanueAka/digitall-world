@@ -55,6 +55,7 @@ export const BOOK_GOOGLE_FONTS: BookFontOption[] = [
 ];
 
 const loadedFonts = new Set<string>();
+let cachedFullFontList: BookFontOption[] | null = null;
 
 /**
  * Dynamically injects a Google Fonts stylesheet (including Regular, Bold, and Italic)
@@ -75,31 +76,42 @@ export function loadGoogleFont(fontName: string): void {
 	document.head.appendChild(link);
 }
 
+
 /**
- * Optional: Fetches the full live Google Fonts directory via your Next.js API route
- * (if NEXT_PUBLIC_GOOGLE_FONTS_API_KEY is configured), falling back to BOOK_GOOGLE_FONTS.
+ * Fetches the full live Google Fonts catalog via /api/google-fonts (no API key needed)
+ * and merges it with BOOK_GOOGLE_FONTS.
  */
 export async function fetchAllGoogleFonts(): Promise<BookFontOption[]> {
-	const apiKey = process.env.NEXT_PUBLIC_GOOGLE_FONTS_API_KEY;
-	if (!apiKey) return BOOK_GOOGLE_FONTS;
+	if (cachedFullFontList) return cachedFullFontList;
 
 	try {
-		const res = await fetch(
-			`https://googleapis.com{apiKey}`
-		);
+		const res = await fetch("/api/google-fonts");
 		if (!res.ok) return BOOK_GOOGLE_FONTS;
 
 		const data = await res.json();
-		const items = Array.isArray(data.items) ? data.items.slice(0, 150) : [];
+		const items: Array<{ family: string; category?: string }> = Array.isArray(data.fonts)
+			? data.fonts
+			: [];
 
-		return items.map((item: { family: string; category?: string }) => {
-			const catMap: Record<string, BookFontOption["category"]> = {
-				serif: "Book Serif",
-				"sans-serif": "Modern Sans",
-				display: "Classic Display",
-				monospace: "Monospace",
-			};
-			const category = catMap[item.category || ""] || "Book Serif";
+		if (items.length === 0) return BOOK_GOOGLE_FONTS;
+
+		const catMap: Record<string, BookFontOption["category"]> = {
+			serif: "Book Serif",
+			"sans serif": "Modern Sans",
+			"sans-serif": "Modern Sans",
+			display: "Classic Display",
+			handwriting: "Classic Display",
+			monospace: "Monospace",
+		};
+
+		const seen = new Set(BOOK_GOOGLE_FONTS.map((f) => f.name.toLowerCase()));
+		const dynamicFonts: BookFontOption[] = [];
+
+		for (const item of items) {
+			if (!item.family || seen.has(item.family.toLowerCase())) continue;
+			seen.add(item.family.toLowerCase());
+
+			const category = catMap[(item.category || "").toLowerCase()] || "Book Serif";
 			const fallback =
 				category === "Modern Sans"
 					? "sans-serif"
@@ -107,12 +119,15 @@ export async function fetchAllGoogleFonts(): Promise<BookFontOption[]> {
 						? "monospace"
 						: "serif";
 
-			return {
+			dynamicFonts.push({
 				name: item.family,
 				category,
 				cssFamily: `'${item.family}', ${fallback}`,
-			};
-		});
+			});
+		}
+
+		cachedFullFontList = [...BOOK_GOOGLE_FONTS, ...dynamicFonts];
+		return cachedFullFontList;
 	} catch {
 		return BOOK_GOOGLE_FONTS;
 	}
