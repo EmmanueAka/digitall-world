@@ -33,6 +33,13 @@ import {
 } from "@/utils/googleFonts";
 import { storeMediaAsset } from "@/utils/mediaStore";
 import {formatPageNumber} from "@/utils/pageNumbering";
+import {
+	applyParagraphPresetToAllBody,
+	applyParagraphPresetToPage,
+	ParagraphStyleKey,
+	ParagraphStylePreset,
+	PARAGRAPH_STYLE_PRESETS
+} from "@/utils/paragraphStyles";
 
 export interface ManuscriptEditorProps {
 	bookTitle: string;
@@ -358,6 +365,10 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 	const pendingContentRef = useRef<string | null>(null);
 	const pendingPageHtmlRef = useRef(new Map<number, string>());
 
+	const [applyParaToAll, setApplyParaToAll] = useState(false)
+	const [isParaMenuOpen, setIsParaMenuOpen] = useState(false);
+	const paraDropDownRef = useRef<HTMLDivElement>(null)
+
 	const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
 	const formatDropdownRef = useRef<HTMLDivElement>(null);
 	const [activeFormats, setActiveFormats] = useState<{
@@ -496,6 +507,26 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 		const position = getPositionWithinPage(lastPage, lastPage.textContent?.length ?? 0);
 		return { pageIndex: lastPageIndex, ...position };
 	}, [getPositionWithinPage]);
+
+	// Handle for apply paragraph
+			const handleApplyParagraphPreset = (presetKey: ParagraphStyleKey) =>{
+				if (applyParaToAll) {
+					const updatedHtml = applyParagraphPresetToAllBody(chapter.content, presetKey);
+					pushHistoryAndUpdate(updatedHtml)
+					return;
+
+				}
+				const pageIdx = activePageIdxRef.current;
+				const el = pageRefs.current[pageIdx];
+				if(!el) return;
+
+				if(applyParagraphPresetToPage(el, presetKey)){
+					pendingContentRef.current = pageRefs.current
+						.map((page, idx) => (idx === pageIdx ? el.innerHTML : page?.innerHTML ?? ""))
+						.join("")
+					commitPendingContent();
+				}
+			}
 
 	const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 		const position = getPositionAtGlobalOffset(targetOffset);
@@ -745,6 +776,11 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 			}
 			if(formatDropdownRef.current && !formatDropdownRef.current.contains(e.target as Node)){
 				setIsFormatMenuOpen(false);
+			}
+			if(
+				paraDropDownRef.current && !paraDropDownRef.current.contains(e.target as Node)
+			){
+				setIsParaMenuOpen(false)
 			}
 		}
 		document.addEventListener("mousedown", handleClickOutside);
@@ -1919,7 +1955,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 		<div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
 
 			{/* Rich Formatting & Layout Toolbar */}
-			<div className="shrink-0 z-20 bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+			<div className="shrink-0 z-20 bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center gap-2">
 				{/* Insert Table Grid Picker */}
 				<div ref={tableDropDownRef} className="relative">
 					<button
@@ -1971,7 +2007,34 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 							</div>
 						</div>
 					)}
+
 				</div>
+
+				<input
+					ref={imageInputRef}
+					type="file"
+					accept="image/*"
+					onChange={handleInsertImageFile}
+					className="hidden"
+				/>
+
+				<button
+					type="button"
+					onClick={() => imageInputRef.current?.click()}
+					title="Insert Diagram or Image"
+					aria-label="Insert Diagram or Image"
+					className="p-1.5 rounded text-slate-600 hover:bg-slate-100 flex items-center gap-1 text-xs font-medium"
+				>
+					<ImagePlus className="w-4 h-4" />
+				</button>
+
+				<input
+					ref={replaceImageInputRef}
+					type="file"
+					accept="image/*"
+					onChange={handleReplaceSelectedImage}
+					className="hidden"
+				/>
 
 
 				<div className="flex flex-wrap items-center gap-2">
@@ -2548,34 +2611,92 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 						Drop Cap: {dropCapsEnabled ? "On" : "Off"}
 					</button>
 
-					<input
-						ref={imageInputRef}
-						type="file"
-						accept="image/*"
-						onChange={handleInsertImageFile}
-						className="hidden"
-					/>
-
+				</div>
+				<div ref={paraDropDownRef} className='relative'>
 					<button
 						type="button"
-						onClick={() => imageInputRef.current?.click()}
-						title="Insert Diagram or Image"
-						aria-label="Insert Diagram or Image"
-						className="p-1.5 rounded text-slate-600 hover:bg-slate-100 flex items-center gap-1 text-xs font-medium"
+						onMouseDown={(e) => {
+							e.preventDefault();
+							setIsParaMenuOpen((prev) => !prev);
+							setIsFormatMenuOpen(false);
+							setIsFontMenuOpen(false);
+							setIsSizeMenuOpen(false);
+							setIsTableMenuOpen(false);
+						}}
+						aria-label="Paragraph Styles"
+						className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border transition ${
+							isParaMenuOpen
+								? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
+								: "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+						}`}
 					>
-						<ImagePlus className="w-4 h-4" />
+						<span>Paragraph</span>
+						<ChevronDown className="w-3 h-3 text-slate-400" />
 					</button>
 
-					<input
-						ref={replaceImageInputRef}
-						type="file"
-						accept="image/*"
-						onChange={handleReplaceSelectedImage}
-						className="hidden"
-					/>
+					{isParaMenuOpen && (
+						<div
+							onMouseDown={(e) => e.preventDefault()}
+							className="absolute left-0 top-full mt-1 w-68 bg-white border border-slate-200 rounded-lg shadow-xl z-40 py-1.5 text-xs max-h-80 overflow-y-auto"
+						>
+							{/* Scope Toggle: Current Paragraph vs. Entire Manuscript */}
+							<div className="px-3 py-1.5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2">
+						<span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+							Apply To:
+							</span>
+								<div className="inline-flex rounded border border-slate-200 bg-white p-0.5 text-[10px] font-semibold">
+									<button
+										type="button"
+										onClick={() => setApplyParaToAll(false)}
+										className={`px-2 py-0.5 rounded-xs transition ${
+											!applyParaToAll
+												? "bg-[#0a3d62] text-white"
+												: "text-slate-600 hover:text-slate-900"
+										}`}
+									>
+										Selection
+									</button>
+									<button
+										type="button"
+										onClick={() => setApplyParaToAll(true)}
+										className={`px-2 py-0.5 rounded-xs transition ${
+											applyParaToAll
+												? "bg-[#0a3d62] text-white"
+												: "text-slate-600 hover:text-slate-900"
+										}`}
+									>
+										All Paragraphs
+									</button>
+								</div>
+							</div>
 
-
+							{PARAGRAPH_STYLE_PRESETS.map((preset) => (
+								<button
+									key={preset.key}
+									type="button"
+									onClick={() => {
+										handleApplyParagraphPreset(preset.key);
+										setIsParaMenuOpen(false);
+									}}
+									className="w-full px-3 py-2 text-left hover:bg-[#f4fafe] flex flex-col gap-0.5 transition border-b border-slate-50 last:border-b-0"
+								>
+									<div className="flex items-center justify-between gap-2">
+										<span className="font-semibold text-slate-800">{preset.label}</span>
+										{preset.badge && (
+											<span className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+								{preset.badge}
+							</span>
+										)}
+									</div>
+									<span className="text-[11px] text-slate-500 leading-snug">
+						{preset.description}
+						</span>
+								</button>
+							))}
+						</div>
+					)}
 				</div>
+
 				{showHeaderFooterBar && (
 					<div className="shrink-0 z-10 bg-slate-50 border-b border-slate-200 px-4 py-2 flex flex-wrap items-center gap-3 text-xs">
 						<label className="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer">
