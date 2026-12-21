@@ -9,6 +9,7 @@ import CoverDesigner from "./CoverDesign";
 import ReaderPreview from "./StudioReaderPreview";
 import StudioInspector from "./StudioInspector";
 import PublishModal from "./PublishModal";
+import { PanelRightOpen } from 'lucide-react';
 
 interface BookStudioWorkspaceProps {
 	projectId: string;
@@ -21,11 +22,20 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 	const [mobilePanel, setMobilePanel] = useState<
 		"chapters" | "editor" | "inspector" | "cover" | "preview"
 	>("editor");
+	const [isDesktopInspectorOpen, setIsDesktopInspectorOpen] = useState(true)
 
 	const openFilePicker = () => {
 		fileInputRef.current?.click();
 	};
 
+	const navigateToAppliedEdit = (replacementText: string, pageHint: number) => {
+		studio.setWorkspaceMode("edit")
+		setMobilePanel("editor")
+
+		setTimeout(() => {
+			editorRef.current?.scrollToText(replacementText, pageHint);
+		}, 120);
+	};
 
 
 	return (
@@ -48,13 +58,22 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				}}
 				fileName={studio.fileName}
 				isPublishedToStore={studio.isPublishedToStore}
+				isScanningAI={studio.isScanningAI}
 				workspaceMode={studio.workspaceMode}
 				onSelectWorkspace={(mode, tab) => {
 					studio.setWorkspaceMode(mode);
-					if (tab) studio.setInspectorTab(tab);
+					if (tab) {
+						studio.setInspectorTab(tab)
+						setIsDesktopInspectorOpen(true);
+						setMobilePanel("inspector")
+					};
 				}}
 				onUploadClick={openFilePicker}
-				onRunAIScan={studio.handleRunAIScan}
+				onRunAIScan={() => {
+					setIsDesktopInspectorOpen(true);
+					setMobilePanel("inspector");
+					studio.handleRunAIScan();
+				}}
 				onOpenPublishModal={() => studio.setIsPublishModalOpen(true)}
 			/>
 
@@ -101,7 +120,11 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 			</nav>
 
 			{/* Main 3-Column Workspace (Automatically fits between Header & Footer) */}
-			<main className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_340px]">
+			<main className={`flex-1 min-h-0 overflow-hidden grid grid-cols-1 ${
+				isDesktopInspectorOpen
+					? "lg:grid-cols-[260px_minmax(0,1fr)_340px]"
+					: "lg:grid-cols-[260px_minmax(0,1fr)]"
+			}`}>
 				{/* Left Sidebar */}
 				<div className={`${mobilePanel === "chapters" ? "block" : "hidden"} lg:block min-h-0 overflow-y-auto overscroll-contain border-r border-slate-200 bg-white`}>
 					<ChapterSidebar
@@ -124,6 +147,17 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				{/* Center Manuscript / Cover / Preview Canvas */}
 				{/* Center Manuscript / Cover / Preview Canvas */}
 				<section className={`${["editor", "cover", "preview"].includes(mobilePanel) ? "flex" : "hidden"} lg:flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-100/80`}>
+					{!isDesktopInspectorOpen && (
+						<button
+							type="button"
+							onClick={() => setIsDesktopInspectorOpen(true)}
+							title="Open Formatting & AI Inspector"
+							className="hidden lg:inline-flex items-center gap-1.5 fixed right-5 top-16 z-30 bg-white hover:bg-slate-50 text-[#0a3d62] border border-slate-200 shadow-md rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+						>
+							<PanelRightOpen className="w-3.5 h-3.5" />
+							<span>Studio Tools</span>
+						</button>
+					)}
 					{studio.workspaceMode === "edit" && (
 						<ManuscriptEditor
 							ref={editorRef}
@@ -179,16 +213,37 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				</section>
 
 				{/* Right Inspector */}
-				<div className={`${mobilePanel === "inspector" ? "block" : "hidden"} lg:block min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6`}>
+				{/* Right Inspector */}
+				<div
+					className={`${mobilePanel === "inspector" ? "block" : "hidden"} ${
+						isDesktopInspectorOpen ? "lg:block" : "lg:hidden"
+					} min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6`}
+				>
 					<StudioInspector
 						activeTab={studio.inspectorTab}
 						onSelectTab={(tab) => {
 							studio.setInspectorTab(tab);
+							setIsDesktopInspectorOpen(true);
 							if (tab === "cover-studio") studio.setWorkspaceMode("cover");
 						}}
 						suggestions={studio.suggestions}
+						isScanningAI={studio.isScanningAI}
+						originalityScore={studio.originalityScore}
 						onRunAIScan={studio.handleRunAIScan}
-						onAcceptSuggestion={studio.handleAcceptSuggestion}
+						onAcceptSuggestion={(sug) => {
+							studio.handleAcceptSuggestion(sug);
+							navigateToAppliedEdit(sug.replacement, sug.page);
+						}}
+						onAcceptAllSuggestions={() => {
+							const first = studio.suggestions[0];
+							studio.handleAcceptAllSuggestions?.();
+							if (first) {
+								navigateToAppliedEdit(first.replacement, first.page);
+							} else {
+								setMobilePanel("editor");
+							}
+						}}
+
 						onDismissSuggestion={studio.handleDismissSuggestion}
 						chapters={studio.chapters}
 						trimSize={studio.trimSize}
@@ -214,6 +269,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						onAuthorBioChange={studio.setAuthorBio}
 					/>
 				</div>
+
 			</main>
 
 			{/* Pinned MS Word-Style File Info Status Footer */}

@@ -20,10 +20,12 @@ interface StudioInspectorProps {
 	activeTab: InspectorTab;
 	onSelectTab: (tab: InspectorTab) => void;
 	// AI Editor props
+	isScanningAI?: boolean;
 	suggestions: AISuggestion[];
 	onRunAIScan: () => void;
 	onAcceptSuggestion: (suggestion: AISuggestion) => void;
 	onDismissSuggestion: (id: string) => void;
+	originalityScore?: number | null;
 	// Formatting & Book Design props
 	chapters: Chapter[];
 	trimSize: TrimSize;
@@ -57,6 +59,8 @@ export default function StudioInspector({
 	                                        onSelectTab,
 	                                        suggestions,
 	                                        onRunAIScan,
+											isScanningAI = false,
+											originalityScore = null,
 	                                        onAcceptSuggestion,
 	                                        onDismissSuggestion,
 	                                        chapters,
@@ -126,6 +130,8 @@ export default function StudioInspector({
 				<AIEditPanel
 					suggestions={suggestions}
 					onRunAIScan={onRunAIScan}
+					originalityScore={originalityScore}
+					isScanning={isScanningAI}
 					onAcceptSuggestion={onAcceptSuggestion}
 					onDismissSuggestion={onDismissSuggestion}
 				/>

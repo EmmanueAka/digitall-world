@@ -37,9 +37,16 @@ import {
 	applyParagraphPresetToAllBody,
 	applyParagraphPresetToPage,
 	ParagraphStyleKey,
-	ParagraphStylePreset,
 	PARAGRAPH_STYLE_PRESETS
 } from "@/utils/paragraphStyles";
+
+import {applyHeadingStyleToAllChapters, buildChapterOpeningHtml} from "@/utils/chapterHeadingStyles";
+import {
+	applyDropCapToAllChapters,
+	applyDropCapToSelection,
+	DROP_CAP_PRESETS,
+	DropCapStyleKey
+} from "@/utils/dropCapStyles";
 
 export interface ManuscriptEditorProps {
 	bookTitle: string;
@@ -61,6 +68,7 @@ export interface ManuscriptEditorHandle {
 	insertDesignBlock: (
 		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
 	) => void;
+	scrollToText: (searchText: string, fallbackPage?: number) => void;
 }
 
 type RichCommand =
@@ -290,6 +298,11 @@ function paginateHtmlByDom(
 				finalizePage();
 			}
 			if (element.dataset?.pageBreak === "true") return;
+			if(element.dataset?.chapterBlock === "true" || element.tagName === "HEADER"){
+				const parent = getTargetParent(element.parentNode || sourceContainer);
+				parent.appendChild(element.cloneNode(true));
+				return;
+			}
 		}
 
 
@@ -368,6 +381,11 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 	const [applyParaToAll, setApplyParaToAll] = useState(false)
 	const [isParaMenuOpen, setIsParaMenuOpen] = useState(false);
 	const paraDropDownRef = useRef<HTMLDivElement>(null)
+
+	const [isDropCapMenuOpen, setIsDropCapMenuOpen] = useState(false);
+	const dropCapDropDownRef = useRef<HTMLDivElement>(null);
+	const [applyDropCapToAll, setApplyDropCapToAll] = useState(true);
+	const [activeDropCapStyle, setActiveDropCapStyle] = useState<DropCapStyleKey>("none")
 
 	const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
 	const formatDropdownRef = useRef<HTMLDivElement>(null);
@@ -527,8 +545,27 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 					commitPendingContent();
 				}
 			}
+const handleApplyDropCap = (styleKey: DropCapStyleKey) => {
+				setActiveDropCapStyle(styleKey);
 
-	const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
+				if (applyDropCapToAll){
+					const updatedHtml = applyDropCapToAllChapters(chapter.content, styleKey)
+					pushHistoryAndUpdate(updatedHtml);
+					return;
+				}
+				const pageIdx = activePageIdxRef.current;
+				const el = pageRefs.current[pageIdx];
+				if(!el) return;
+
+				if (applyDropCapToSelection(el, styleKey)){
+					pendingContentRef.current = pageRefs.current
+						.map((page, idx) => (idx === pageIdx ? el.innerHTML : page?.innerHTML ?? ""))
+						.join("");
+					commitPendingContent();
+				}
+}
+
+const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 		const position = getPositionAtGlobalOffset(targetOffset);
 		if (!position) return;
 		const element = pageRefs.current[position.pageIndex];
@@ -544,7 +581,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 			behavior: 'smooth',
 			block: "nearest",
 		})
-	}, [getPositionAtGlobalOffset]);
+}, [getPositionAtGlobalOffset]);
 
 	const restoreGlobalSelection = useCallback(({ startOffset, endOffset }: CrossPageRange) => {
 		const start = getPositionAtGlobalOffset(startOffset);
@@ -598,16 +635,69 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 				el.focus({ preventScroll: true });
 
 				const snippets: Record<typeof blockType, string> = {
-					chapter: `<h1 data-chapter-heading="true">Chapter Title</h1><p>Begin your chapter narrative here...</p>`,
-					"act-scene": `<h1 data-chapter-heading="true">ACT I • SCENE 1</h1><p style="text-align:center;font-style:italic;color:#475569;margin-bottom:12px;">[Setting: Describe the location, time, and atmosphere]</p><p><strong>CHARACTER:</strong> Dialogue begins here...</p>`,
-					"article-lead": `<h1 data-chapter-heading="true">Article Headline</h1><p style="font-size:1.08em;color:#334155;font-style:italic;border-left:3px solid #d97706;padding-left:12px;margin-bottom:14px;">A compelling deck or summary lead paragraph that hooks the reader immediately.</p><p>Body copy starts here...</p>`,
-					"ornament-divider": `<div style="text-align:center;color:#b45309;letter-spacing:0.35em;margin:16px 0;user-select:none;">✦ &nbsp; ✦ &nbsp; ✦</div><p><br></p>`,
+					chapter: `${buildChapterOpeningHtml(
+						headingStyle,
+						"Chapter Subtitle • Part I",
+						"Chapter Title"
+					)}<p>Begin your chapter narrative here...</p>`,
+					"act-scene": `${buildChapterOpeningHtml(
+						headingStyle,
+						"ACT I • SCENE 1",
+						"The Opening Encounter"
+					)}<p style="text-align:center;font-style:italic;color:#475569;margin-bottom:14px;">[Setting: Describe the stage, lighting, and atmosphere]</p><p><strong>CHARACTER:</strong> Dialogue begins here...</p>`,
+					"article-lead": `${buildChapterOpeningHtml(
+						headingStyle,
+						"Feature Essay • Editorial",
+						"Article Headline"
+					)}<p style="font-size:1.06em;color:#334155;font-style:italic;border-left:3px solid #d97706;padding-left:12px;margin-bottom:14px;">Sub-heading deck: Write a compelling summary lead paragraph that frames the article.</p><p>Body copy starts here...</p>`,
+					"ornament-divider": `<div style="text-align:center;color:#b45309;letter-spacing:0.35em;margin:18px 0;user-select:none;">✦ &nbsp; ✦ &nbsp; ✦</div><p><br></p>`,
 					"pull-quote": `<blockquote style="margin:16px 12px;padding:10px 16px;border-left:3px solid #0a3d62;background:#f8fafc;font-style:italic;color:#1e293b;">“Insert a memorable quote, scripture, or key takeaway here.”</blockquote><p><br></p>`,
 				};
 
 				document.execCommand("insertHTML", false, snippets[blockType]);
 				handlePageHtmlChange(pageIdx, el.innerHTML);
 			},
+			scrollToText: (searchText: string, fallbackPage = 1) => {
+				const cleanTarget = searchText.trim();
+				let matchedPageIdx =-1;
+
+				if(cleanTarget){
+					matchedPageIdx = pageRefs.current.findIndex((el) => (el?.textContent || "").includes(cleanTarget)
+					);
+				}
+
+				if (matchedPageIdx < 0){
+					matchedPageIdx = Math.max(0, Math.min(pageRefs.current.length - 1, fallbackPage - 1)
+					);
+				}
+
+				const targetCard = cardRefs.current[matchedPageIdx];
+				const targetPageEl = pageRefs.current[matchedPageIdx];
+				if(!targetCard || !targetPageEl) return;
+
+				activePageIdxRef.current = matchedPageIdx;
+				targetCard.scrollIntoView({ behavior: "smooth", block: "center"})
+
+				if (cleanTarget){
+					const walker = document.createTreeWalker(targetPageEl, NodeFilter.SHOW_TEXT);
+					let node = walker.nextNode() as Text | null;
+					while(node){
+						const val = node.textContent || "";
+						const idx = val.indexOf(cleanTarget);
+						if(idx !== -1){
+							targetPageEl.focus({ preventScroll: true });
+							const range = document.createRange();
+							range.setStart(node, idx);
+							range.setEnd(node, idx + cleanTarget.length);
+							const sel = window.getSelection();
+							sel?.removeAllRanges();
+							sel?.addRange(range)
+							break;
+						}
+						node = walker.nextNode() as Text | null;
+					}
+				}
+			}
 		}));
 
 	const moveCaretToPageEdge = (
@@ -782,6 +872,13 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 			){
 				setIsParaMenuOpen(false)
 			}
+			if(
+				dropCapDropDownRef.current &&
+				!dropCapDropDownRef.current.contains(e.target as Node)
+			){
+				setIsDropCapMenuOpen(false)
+			}
+
 		}
 		document.addEventListener("mousedown", handleClickOutside);
 		return () => document.removeEventListener("mousedown", handleClickOutside)
@@ -1341,6 +1438,14 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 		dropCapsEnabled,
 		textAlign,
 	]);
+
+	useEffect(() => {
+		if(!chapter.content) return;
+		const updatedHtml = applyHeadingStyleToAllChapters(chapter.content, headingStyle);
+		if(updatedHtml !== chapter.content){
+			onUpdateChapter(chapter.id, {content: updatedHtml})
+		}
+	}, [headingStyle, chapter.id, chapter.content, onUpdateChapter]);
 
 	useEffect(() => {
 		loadGoogleFont("Lora");
@@ -2599,17 +2704,97 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
 
-					<button
-						type="button"
-						onClick={onToggleDropCaps}
-						className={`px-2 py-1 rounded text-xs font-medium border transition ${
-							dropCapsEnabled
-								? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
-								: "bg-white text-slate-600 border-slate-200"
-						}`}
-					>
-						Drop Cap: {dropCapsEnabled ? "On" : "Off"}
-					</button>
+					<div ref={dropCapDropDownRef} className="relative">
+						<button
+							type="button"
+							onMouseDown={(e) => {
+								e.preventDefault();
+								setIsDropCapMenuOpen((prev) => !prev);
+								setIsParaMenuOpen(false);
+								setIsFormatMenuOpen(false);
+								setIsFontMenuOpen(false);
+								setIsSizeMenuOpen(false);
+								setIsTableMenuOpen(false);
+							}}
+							aria-label="Drop Cap Styles"
+							className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border transition ${
+								isDropCapMenuOpen || activeDropCapStyle !== "none"
+									? "bg-[#f4fafe] text-[#0a3d62] border-[#0a3d62]/30"
+									: "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+							}`}
+						>
+							<span>Drop Cap</span>
+							<ChevronDown className="w-3 h-3 text-slate-400" />
+						</button>
+
+						{isDropCapMenuOpen && (
+							<div
+								onMouseDown={(e) => e.preventDefault()}
+								className="absolute right-0 top-full mt-1 w-68 bg-white border border-slate-200 rounded-lg shadow-xl z-40 py-1.5 text-xs"
+							>
+								{/* Scope Switch: Current Paragraph vs. All Chapter Openings */}
+								<div className="px-3 py-1.5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2">
+									<span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+										Apply To:
+									</span>
+									<div className="inline-flex rounded border border-slate-200 bg-white p-0.5 text-[10px] font-semibold">
+										<button
+											type="button"
+											onClick={() => setApplyDropCapToAll(false)}
+											className={`px-2 py-0.5 rounded-xs transition ${
+												!applyDropCapToAll
+													? "bg-[#0a3d62] text-white"
+													: "text-slate-600 hover:text-slate-900"
+											}`}
+										>
+											Paragraph
+										</button>
+										<button
+											type="button"
+											onClick={() => setApplyDropCapToAll(true)}
+											className={`px-2 py-0.5 rounded-xs transition ${
+												applyDropCapToAll
+													? "bg-[#0a3d62] text-white"
+													: "text-slate-600 hover:text-slate-900"
+											}`}
+										>
+											All Chapters
+										</button>
+									</div>
+								</div>
+
+								{DROP_CAP_PRESETS.map((preset) => {
+									const isActive = activeDropCapStyle === preset.key;
+									return (
+										<button
+											key={preset.key}
+											type="button"
+											onClick={() => {
+												handleApplyDropCap(preset.key);
+												setIsDropCapMenuOpen(false);
+											}}
+											className={`w-full px-3 py-2 text-left hover:bg-[#f4fafe] flex items-center gap-2.5 transition border-b border-slate-50 last:border-b-0 ${
+												isActive ? "bg-[#f4fafe]/80" : ""
+											}`}
+										>
+											<span className="w-7 h-7 rounded border border-slate-200 bg-slate-50 flex items-center justify-center font-serif font-bold text-base text-[#0a3d62] shrink-0">
+												{preset.previewLetter}
+											</span>
+											<div className="flex flex-col min-w-0">
+												<span className="font-semibold text-slate-800 truncate">
+													{preset.label}
+												</span>
+												<span className="text-[11px] text-slate-500 leading-snug">
+													{preset.description}
+												</span>
+											</div>
+										</button>
+									);
+								})}
+							</div>
+						)}
+					</div>
+
 
 				</div>
 				<div ref={paraDropDownRef} className='relative'>

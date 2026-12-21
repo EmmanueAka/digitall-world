@@ -10,17 +10,18 @@ import {
 	Edit3,
 	Palette,
 	Eye,
+	Loader2,
 } from "lucide-react";
 import { InspectorTab, WorkspaceMode } from "./types";
-import {useRouter} from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-
 
 interface StudioHeaderProps {
 	bookTitle: string;
 	onBookTitleChange: (title: string) => void;
 	fileName: string;
 	isPublishedToStore: boolean;
+	isScanningAI?: boolean;
 	workspaceMode: WorkspaceMode;
 	onSelectWorkspace: (mode: WorkspaceMode, defaultTab?: InspectorTab) => void;
 	onUploadClick: () => void;
@@ -28,33 +29,34 @@ interface StudioHeaderProps {
 	onOpenPublishModal: () => void;
 }
 
-
 export default function StudioHeader({
 	                                     bookTitle,
 	                                     onBookTitleChange,
 	                                     fileName,
 	                                     isPublishedToStore,
+	                                     isScanningAI = false,
 	                                     workspaceMode,
 	                                     onSelectWorkspace,
 	                                     onUploadClick,
 	                                     onRunAIScan,
 	                                     onOpenPublishModal,
                                      }: StudioHeaderProps) {
-
 	const router = useRouter();
-	const handleBack=() => {
-		if(window.history.length > 1){
+	const handleBack = () => {
+		if (window.history.length > 1) {
 			router.back();
-		}else {
+		} else {
 			router.push("/");
 		}
-	}
+	};
+
 	return (
 		<header className="sticky top-0 z-30 bg-[#0a3d62] text-white border-b border-slate-200 px-3 sm:px-6 py-2 sm:py-3">
 			<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
 				{/* Left: Back & Editable Project Title */}
 				<div className="flex items-center gap-2 sm:gap-3 min-w-0">
-					<Link href='/'
+					<Link
+						href="/"
 						className="inline-flex bg-secondary items-center gap-1.5 text-white hover:text-[#0a3d62] transition px-2.5 py-1.5 rounded-md hover:bg-slate-100 shrink-0"
 					>
 						<ArrowLeft className="w-4 h-4" />
@@ -77,8 +79,8 @@ export default function StudioHeader({
 									<>
 										<span>•</span>
 										<span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded font-medium">
-                      Live in Bookstore
-                    </span>
+											Live in Bookstore
+										</span>
 									</>
 								)}
 							</div>
@@ -110,7 +112,7 @@ export default function StudioHeader({
 						} cursor-pointer`}
 					>
 						<Palette className="w-4 h-4" />
-						Cover & Spine
+						Cover &amp; Spine
 					</button>
 					<button
 						type="button"
@@ -139,11 +141,21 @@ export default function StudioHeader({
 
 					<button
 						type="button"
+						disabled={isScanningAI}
 						onClick={onRunAIScan}
-						className="inline-flex cursor-pointer items-center gap-1.5 bg-[#f4fafe] hover:bg-sky-100/70 text-[#0a3d62] border border-sky-200 rounded-md text-sm font-medium px-3 py-1.5 transition"
+						className="inline-flex cursor-pointer disabled:opacity-70 items-center gap-1.5 bg-[#f4fafe] hover:bg-sky-100/70 text-[#0a3d62] border border-sky-200 rounded-md text-sm font-medium px-3 py-1.5 transition"
 					>
-						<Sparkles className="w-4 h-4 text-amber-500" />
-						<span className="hidden sm:inline">AI Auto-Edit</span>
+						{isScanningAI ? (
+							<>
+								<Loader2 className="w-4 h-4 animate-spin text-[#0a3d62]" />
+								<span className="hidden sm:inline">Auto-Editing...</span>
+							</>
+						) : (
+							<>
+								<Sparkles className="w-4 h-4 text-amber-500" />
+								<span className="hidden sm:inline">AI Auto-Edit</span>
+							</>
+						)}
 					</button>
 
 					<button

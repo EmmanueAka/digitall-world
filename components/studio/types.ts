@@ -48,11 +48,12 @@ export interface Chapter {
 
 export interface AISuggestion {
 	id: string;
-	category: "Style & Clarity" | "Typography" | "Pacing";
+	category: "Grammar & Punctuation"| "Active Voice" | "Style & Clarity" | "Book Typography" | "Originality & Plagiarism";
 	page: number;
 	original: string;
 	replacement: string;
 	reason: string;
+	sourceUrl?: string;
 }
 
 export const INITIAL_CHAPTERS: Chapter[] = [

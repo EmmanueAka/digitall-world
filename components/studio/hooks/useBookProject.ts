@@ -17,7 +17,6 @@ import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
 
-
 export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
 	const [inspectorTab, setInspectorTab] = useState<InspectorTab>("ai-edit");
@@ -42,6 +41,8 @@ export function useBookProject(projectId: string) {
 	const [headingStyle, setHeadingStyle] = useState<HeadingStyleKey>("classic-serif")
 
 	const [bindingType, setBindingType] = useState<BindingType>("perfect-bound")
+
+	const [originalityScore, setOriginalityScore] = useState<number | null>(null)
 
 	//pagination
 	const [pageLayout, setPageLayout] = useState<PageLayoutConfig>({
@@ -341,29 +342,175 @@ export function useBookProject(projectId: string) {
 		setWorkspaceMode("edit");
 	};
 
+
 	const handleAcceptSuggestion = (suggestion: AISuggestion) => {
-		setChapters((prev) =>
-			prev.map((ch) =>
-				ch.content.includes(suggestion.original)
-					? { ...ch, content: ch.content.replace(suggestion.original, suggestion.replacement) }
-					: ch
-			)
-		);
+		if (!activeChapter) return;
+
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(`<div>${activeChapter.content}</div>`, "text/html");
+		const root = doc.body.firstElementChild;
+
+		if (root) {
+			const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+			let node = walker.nextNode() as Text | null;
+			while (node) {
+				const val = node.textContent || "";
+				const idx = val.indexOf(suggestion.original);
+				if (idx !== -1) {
+					node.textContent =
+						val.slice(0, idx) +
+						suggestion.replacement +
+						val.slice(idx + suggestion.original.length);
+					break;
+				}
+				node = walker.nextNode() as Text | null;
+			}
+			handleUpdateChapter(activeChapter.id, { content: root.innerHTML });
+		}
+
 		setSuggestions((prev) => prev.filter((s) => s.id !== suggestion.id));
+	};
+
+	const handleAcceptAllSuggestions = () => {
+		if (!activeChapter || suggestions.length === 0) return;
+
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(`<div>${activeChapter.content}</div>`, "text/html");
+		const root = doc.body.firstElementChild;
+
+		if (root) {
+			for (const sug of suggestions) {
+				const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+				let node = walker.nextNode() as Text | null;
+				while (node) {
+					const val = node.textContent || "";
+					const idx = val.indexOf(sug.original);
+					if (idx !== -1) {
+						node.textContent =
+							val.slice(0, idx) + sug.replacement + val.slice(idx + sug.original.length);
+						break;
+					}
+					node = walker.nextNode() as Text | null;
+				}
+			}
+			handleUpdateChapter(activeChapter.id, { content: root.innerHTML });
+		}
+
+		setSuggestions([]);
 	};
 
 	const handleDismissSuggestion = (id: string) => {
 		setSuggestions((prev) => prev.filter((s) => s.id !== id));
 	};
 
-	const handleRunAIScan = () => {
+	const [isScanningAI, setIsScanningAI] = useState(false);
+
+	const handleRunAIScan = async () => {
+		if (!activeChapter?.content) return;
+
 		setWorkspaceMode("edit");
 		setInspectorTab("ai-edit");
-		triggerSave("AI Scanning...");
-		if (suggestions.length === 0) {
-			setSuggestions(INITIAL_SUGGESTIONS);
+		setIsScanningAI(true);
+		setSaveStatus("AI Scanning...");
+
+		try {
+			const parser = new DOMParser();
+			const doc = parser.parseFromString(`<div>${activeChapter.content}</div>`, "text/html");
+			const plainText = (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+
+			const res = await fetch("/api/ai-edit", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ text: plainText }),
+			});
+
+			if (res.ok) {
+				const data = await res.json();
+				if (Array.isArray(data.suggestions)) {
+					setSuggestions(data.suggestions);
+				}
+				if (typeof data.originalityScore === "number") {
+					setOriginalityScore(data.originalityScore);
+				}
+			}
+		} catch (err) {
+			console.error("[useBookProject] AI scan failed:", err);
+		} finally {
+			setIsScanningAI(false);
+			setSaveStatus("Saved")
 		}
 	};
+
+	const handleAIAutoEdit = async () => {
+		if (!activeChapter?.content) return;
+
+		setWorkspaceMode("edit");
+		setInspectorTab("ai-edit");
+		setIsScanningAI(true);
+		setSaveStatus("AI Scanning...");
+
+		try {
+			const parser = new DOMParser();
+			const doc = parser.parseFromString(`<div>${activeChapter.content}</div>`, "text/html");
+			const root = doc.body.firstElementChild;
+			const plainText = (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+
+			const res = await fetch("/api/ai-edit", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ text: plainText }),
+			});
+
+			if (res.ok && root) {
+				const data = await res.json();
+				const incoming: AISuggestion[] = Array.isArray(data.suggestions)
+					? data.suggestions
+					: [];
+
+				if (typeof data.originalityScore === "number") {
+					setOriginalityScore(data.originalityScore);
+				}
+
+				// Auto-apply all grammar, punctuation, clarity, and book typography fixes
+				const autoFixable = incoming.filter(
+					(s) => s.category !== "Originality & Plagiarism"
+				);
+				const manualReviewItems = incoming.filter(
+					(s) => s.category === "Originality & Plagiarism"
+				);
+
+				if (autoFixable.length > 0) {
+					for (const sug of autoFixable) {
+						const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+						let node = walker.nextNode() as Text | null;
+						while (node) {
+							const val = node.textContent || "";
+							const idx = val.indexOf(sug.original);
+							if (idx !== -1) {
+								node.textContent =
+									val.slice(0, idx) +
+									sug.replacement +
+									val.slice(idx + sug.original.length);
+								break;
+							}
+							node = walker.nextNode() as Text | null;
+						}
+					}
+					handleUpdateChapter(activeChapter.id, { content: root.innerHTML });
+				}
+
+				// Keep only plagiarism/originality flags in the panel for author review
+				setSuggestions(manualReviewItems);
+			}
+		} catch (err) {
+			console.error("[useBookProject] AI Auto-Edit failed:", err);
+		} finally {
+			setIsScanningAI(false);
+			setSaveStatus("Saved");
+		}
+	};
+
+
 
 	const handleDownloadFile = (format: "PDF" | "EPUB" | "TXT") => {
 		const compiled = chapters
@@ -415,6 +562,8 @@ export function useBookProject(projectId: string) {
 		setPaperStock,
 		handleUpdatePageLayout,
 		suggestions,
+		isScanningAI,
+		originalityScore,
 		coverTheme,
 		setCoverTheme,
 		backBlurb,
@@ -437,9 +586,11 @@ export function useBookProject(projectId: string) {
 		handleFileUpload,
 		handleUpdateChapter,
 		handleAddChapter,
+		handleAcceptAllSuggestions,
 		handleAcceptSuggestion,
 		handleDismissSuggestion,
 		handleRunAIScan,
 		handleDownloadFile,
+		handleAIAutoEdit
 	};
 }
