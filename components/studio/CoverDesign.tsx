@@ -17,7 +17,13 @@ import {
 	Sparkles,
 	Trash2,
 } from "lucide-react";
-import { CoverThemeKey, TrimSize } from "./types";
+import {
+	COVER_BACKGROUND_PRESETS,
+	CoverThemeKey,
+	JACKET_COLOR_PRESETS,
+	JacketColorPreset,
+	TrimSize,
+} from "./types";
 import {
 	BOOK_COVER_TEMPLATES,
 	BookGenreCategory,
@@ -41,6 +47,8 @@ interface CoverDesignerProps {
 	trimSize: TrimSize;
 	spineWidth: string;
 	coverTheme: CoverThemeKey;
+	spineDesign: string;
+	coverBackground: string;
 }
 
 const GENRE_FILTERS: BookGenreCategory[] = [
@@ -62,6 +70,9 @@ export default function CoverDesigner({
 	                                      retailPrice,
 	                                      trimSize,
 	                                      spineWidth,
+	                                      coverTheme,
+	                                      spineDesign,
+	                                      coverBackground,
                                       }: CoverDesignerProps) {
 	const [selectedTemplateKey, setSelectedTemplateKey] = useState<CoverTemplateKey>(
 		BOOK_COVER_TEMPLATES[0]?.key || "corel-royal-navy"
@@ -77,11 +88,18 @@ export default function CoverDesigner({
 		BOOK_COVER_TEMPLATES.find((t) => t.key === selectedTemplateKey) ||
 		BOOK_COVER_TEMPLATES[0];
 
-	const [zones, setZones] = useState<CoverTextZoneConfig>(activeTemplate.zones);
+	const activePreset: JacketColorPreset =
+		JACKET_COLOR_PRESETS.find((p) => p.key === coverTheme) || JACKET_COLOR_PRESETS[0];
 
-	const [editableTitle, setEditableTitle] = useState(bookTitle);
-	const [editableSubtitle, setEditableSubtitle] = useState(subtitle);
-	const [editableAuthor, setEditableAuthor] = useState(authorName);
+	const [zonesOverrides, setZonesOverrides] = useState<Partial<CoverTextZoneConfig>>({});
+
+	const [titleOverride, setTitleOverride] = useState<string | null>(null);
+	const [subtitleOverride, setSubtitleOverride] = useState<string | null>(null);
+	const [authorOverride, setAuthorOverride] = useState<string | null>(null);
+
+	const editableTitle = titleOverride ?? bookTitle;
+	const editableSubtitle = subtitleOverride ?? subtitle;
+	const editableAuthor = authorOverride ?? authorName;
 
 	const [allGoogleFonts, setAllGoogleFonts] = useState<BookFontOption[]>(BOOK_GOOGLE_FONTS);
 	const [titleFontSearch, setTitleFontSearch] = useState("");
@@ -99,16 +117,21 @@ export default function CoverDesigner({
 	const frontBgInputRef = useRef<HTMLInputElement>(null);
 	const backBgInputRef = useRef<HTMLInputElement>(null);
 	const authorPhotoInputRef = useRef<HTMLInputElement>(null);
-
-	useEffect(() => setEditableTitle(bookTitle), [bookTitle]);
-	useEffect(() => setEditableSubtitle(subtitle), [subtitle]);
-	useEffect(() => setEditableAuthor(authorName), [authorName]);
-
 	useEffect(() => {
 		fetchAllGoogleFonts().then((list) => {
 			if (list.length > 0) setAllGoogleFonts(list);
 		});
 	}, []);
+
+	const zones: CoverTextZoneConfig = {
+		...activeTemplate.zones,
+		frontTitleColor: activePreset.titleHex,
+		frontSubtitleColor: activePreset.accentHex,
+		frontAuthorColor: activePreset.titleHex,
+		backTextColor: activePreset.backTextHex,
+		backAccentColor: activePreset.accentHex,
+		...zonesOverrides,
+	};
 
 	useEffect(() => {
 		if (zones.frontTitleFont) loadGoogleFont(zones.frontTitleFont);
@@ -133,7 +156,7 @@ export default function CoverDesigner({
 		setCustomBackBgUrl(null);
 		const tpl = BOOK_COVER_TEMPLATES.find((t) => t.key === key);
 		if (tpl) {
-			setZones({ ...tpl.zones });
+			setZonesOverrides({ ...tpl.zones });
 		}
 	};
 
@@ -143,8 +166,72 @@ export default function CoverDesigner({
 			? BOOK_COVER_TEMPLATES
 			: BOOK_COVER_TEMPLATES.filter((t) => t.genreCategory === selectedGenre);
 
-	const resolvedFrontBg = customFrontBgUrl || activeTemplate.frontBgImageUrl;
-	const resolvedBackBg = customBackBgUrl || activeTemplate.backBgImageUrl;
+	const activeBgPreset =
+		COVER_BACKGROUND_PRESETS.find((b) => b.key === coverBackground) ||
+		COVER_BACKGROUND_PRESETS[0];
+
+	const resolvedFrontBg = customFrontBgUrl || activeBgPreset.frontImageUrl;
+	const resolvedBackBg = customBackBgUrl || activeBgPreset.backImageUrl;
+
+	const getSpineAppearance = () => {
+		switch (spineDesign) {
+			case "contrast-black":
+				return {
+					style: {
+						width: `${spinePx}px`,
+						backgroundColor: "#0f172a",
+						color: "#fbbf24",
+					},
+					className: "border-x border-amber-400/40",
+					topBadge: "★",
+				};
+			case "gold-ruled":
+				return {
+					style: {
+						width: `${spinePx}px`,
+						background: activePreset.spineBg,
+						color: activePreset.spineText,
+						borderTop: "4px solid #f59e0b",
+						borderBottom: "4px solid #f59e0b",
+					},
+					className: "border-x border-amber-400/50",
+					topBadge: "❖",
+				};
+			case "split-band":
+				return {
+					style: {
+						width: `${spinePx}px`,
+						background: `linear-gradient(180deg, ${activePreset.spineBg} 0%, ${activePreset.spineBg} 74%, ${activePreset.accentHex} 74%, ${activePreset.accentHex} 100%)`,
+						color: activePreset.spineText,
+					},
+					className: "border-x border-white/20",
+					topBadge: "✦",
+				};
+			case "minimal-foil":
+				return {
+					style: {
+						width: `${spinePx}px`,
+						backgroundColor: "#ffffff",
+						color: "#0f172a",
+					},
+					className: "border-x border-slate-300",
+					topBadge: "•",
+				};
+			case "classic-solid":
+			default:
+				return {
+					style: {
+						width: `${spinePx}px`,
+						background: activePreset.spineBg,
+						color: activePreset.spineText,
+					},
+					className: "border-x border-white/15",
+					topBadge: "★",
+				};
+		}
+	};
+
+	const spineAppearance = getSpineAppearance();
 	const renderFrontCover = (widthClass: string, heightClass: string) => {
 		const alignJustifyClass =
 			zones.frontTitleAlign === "top"
@@ -160,23 +247,29 @@ export default function CoverDesigner({
 
 		return (
 			<div
-				style={{ backgroundColor: activeTemplate.spineBgColor }}
+				style={{ background: activePreset.frontBg }}
 				className={`relative ${widthClass} ${heightClass} overflow-hidden flex flex-col justify-between p-7`}
 			>
-				<img
-					src={resolvedFrontBg}
-					alt={`${activeTemplate.name} Front Cover`}
-					onError={(e) => {
-						e.currentTarget.style.display = "none";
-					}}
-					className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
-				/>
+				{resolvedFrontBg && (
+					<img
+						key={resolvedFrontBg}
+						src={resolvedFrontBg}
+						alt={`${activePreset.name} Front Cover`}
+						onLoad={(e) => {
+							e.currentTarget.style.display = "block";
+						}}
+						onError={(e) => {
+							e.currentTarget.style.display = "none";
+						}}
+						className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+					/>
+				)}
 
 				<div className={`relative z-10 flex-1 flex flex-col ${alignJustifyClass} text-center`}>
 					<div
 						contentEditable
 						suppressContentEditableWarning
-						onBlur={(e) => setEditableTitle(e.currentTarget.textContent || "")}
+						onBlur={(e) => setTitleOverride(e.currentTarget.textContent || "")}
 						style={{
 							color: zones.frontTitleColor,
 							fontFamily: titleFontFamily,
@@ -190,7 +283,7 @@ export default function CoverDesigner({
 					<div
 						contentEditable
 						suppressContentEditableWarning
-						onBlur={(e) => setEditableSubtitle(e.currentTarget.textContent || "")}
+						onBlur={(e) => setSubtitleOverride(e.currentTarget.textContent || "")}
 						style={{
 							color: zones.frontSubtitleColor,
 							fontSize: `${zones.frontSubtitleSizePx}px`,
@@ -209,7 +302,7 @@ export default function CoverDesigner({
 					<div
 						contentEditable
 						suppressContentEditableWarning
-						onBlur={(e) => setEditableAuthor(e.currentTarget.textContent || "")}
+						onBlur={(e) => setAuthorOverride(e.currentTarget.textContent || "")}
 						style={{ color: zones.frontAuthorColor }}
 						className="text-xs sm:text-sm font-bold uppercase tracking-[0.22em] outline-none focus:ring-1 focus:ring-white/60 rounded px-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.5)] cursor-text"
 					>
@@ -223,19 +316,25 @@ export default function CoverDesigner({
 	const renderBackCover = (widthClass: string, heightClass: string) => (
 		<div
 			style={{
-				backgroundColor: activeTemplate.spineBgColor,
+				background: activePreset.frontBg,
 				color: zones.backTextColor,
 			}}
 			className={`relative ${widthClass} ${heightClass} shadow-2xl overflow-hidden flex flex-col justify-between p-6 select-none`}
 		>
-			<img
-				src={resolvedBackBg}
-				alt={`${activeTemplate.name} Back Cover`}
-				onError={(e) => {
-					e.currentTarget.style.display = "none";
-				}}
-				className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
-			/>
+			{resolvedBackBg && (
+				<img
+					key={resolvedBackBg}
+					src={resolvedBackBg}
+					alt={`${activeBgPreset.name} Back Cover`}
+					onLoad={(e) => {
+						e.currentTarget.style.display = "block";
+					}}
+					onError={(e) => {
+						e.currentTarget.style.display = "none";
+					}}
+					className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+				/>
+			)}
 
 			{showBleedGuides && viewMode !== "3d-mockup" && (
 				<div className="absolute inset-2.5 border border-dashed border-rose-500/75 pointer-events-none z-30">
@@ -455,14 +554,12 @@ export default function CoverDesigner({
 							{renderBackCover("w-[310px] sm:w-[340px]", "min-h-[510px]")}
 
 							<div
-								style={{
-									width: `${spinePx}px`,
-									backgroundColor: activeTemplate.spineBgColor,
-									color: activeTemplate.spineTextColor,
-								}}
-								className="flex flex-col items-center justify-between py-6 px-1 relative shrink-0"
+								style={spineAppearance.style}
+								className={`flex flex-col items-center justify-between py-6 px-1 relative shrink-0 transition-all duration-300 ${spineAppearance.className}`}
 							>
-								<span className="text-[8px] font-bold">★</span>
+								<span className="text-[8px] font-bold">
+									{spineAppearance.topBadge}
+								</span>
 								<div
 									style={{ writingMode: "vertical-rl" }}
 									className="rotate-180 text-[10px] font-extrabold tracking-[0.18em] uppercase truncate max-h-[340px]"
@@ -620,6 +717,7 @@ export default function CoverDesigner({
 						})}
 					</div>
 				</div>
+
 				<div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3 text-xs">
 					<h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
 						Cover Typography &amp; Text Placement
@@ -668,7 +766,7 @@ export default function CoverDesigner({
 						<input
 							type="text"
 							value={editableTitle}
-							onChange={(e) => setEditableTitle(e.target.value)}
+							onChange={(e) => setTitleOverride(e.target.value)}
 							placeholder="Book Title"
 							className="border border-slate-200 bg-white rounded-md px-2.5 py-1.5 text-slate-900 font-semibold focus:outline-none focus:border-[#0a3d62]"
 						/>
@@ -676,14 +774,14 @@ export default function CoverDesigner({
 							<input
 								type="text"
 								value={editableSubtitle}
-								onChange={(e) => setEditableSubtitle(e.target.value)}
+								onChange={(e) => setSubtitleOverride(e.target.value)}
 								placeholder="Subtitle"
 								className="border border-slate-200 bg-white rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:border-[#0a3d62]"
 							/>
 							<input
 								type="text"
 								value={editableAuthor}
-								onChange={(e) => setEditableAuthor(e.target.value)}
+								onChange={(e) => setAuthorOverride(e.target.value)}
 								placeholder="Author Name"
 								className="border border-slate-200 bg-white rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:border-[#0a3d62]"
 							/>
@@ -733,7 +831,7 @@ export default function CoverDesigner({
 														onMouseEnter={() => loadGoogleFont(f.name)}
 														onClick={() => {
 															loadGoogleFont(f.name);
-															setZones((prev) => ({
+															setZonesOverrides((prev) => ({
 																...prev,
 																frontTitleFont: f.name,
 															}));
@@ -773,7 +871,7 @@ export default function CoverDesigner({
 								step={1}
 								value={zones.frontTitleSizePx}
 								onChange={(e) =>
-									setZones((prev) => ({
+									setZonesOverrides((prev) => ({
 										...prev,
 										frontTitleSizePx: Number(e.target.value),
 									}))
@@ -789,7 +887,7 @@ export default function CoverDesigner({
 								type="color"
 								value={zones.frontTitleColor}
 								onChange={(e) =>
-									setZones((prev) => ({ ...prev, frontTitleColor: e.target.value }))
+									setZonesOverrides((prev) => ({ ...prev, frontTitleColor: e.target.value }))
 								}
 								className="w-5 h-5 border-0 bg-transparent cursor-pointer"
 							/>
@@ -801,7 +899,10 @@ export default function CoverDesigner({
 								type="color"
 								value={zones.frontSubtitleColor}
 								onChange={(e) =>
-									setZones((prev) => ({ ...prev, frontSubtitleColor: e.target.value }))
+									setZonesOverrides((prev) => ({
+										...prev,
+										frontSubtitleColor: e.target.value,
+									}))
 								}
 								className="w-5 h-5 border-0 bg-transparent cursor-pointer"
 							/>
@@ -813,7 +914,10 @@ export default function CoverDesigner({
 								type="color"
 								value={zones.frontAuthorColor}
 								onChange={(e) =>
-									setZones((prev) => ({ ...prev, frontAuthorColor: e.target.value }))
+									setZonesOverrides((prev) => ({
+										...prev,
+										frontAuthorColor: e.target.value,
+									}))
 								}
 								className="w-5 h-5 border-0 bg-transparent cursor-pointer"
 							/>
@@ -834,7 +938,7 @@ export default function CoverDesigner({
 									key={pos}
 									type="button"
 									onClick={() =>
-										setZones((prev) => ({ ...prev, frontTitleAlign: pos }))
+										setZonesOverrides((prev) => ({ ...prev, frontTitleAlign: pos }))
 									}
 									className={`inline-flex items-center gap-1 px-2 py-1 rounded-xs text-[11px] font-medium transition ${
 										zones.frontTitleAlign === pos
@@ -863,7 +967,7 @@ export default function CoverDesigner({
 							step={4}
 							value={zones.backBlurbTopPaddingPx}
 							onChange={(e) =>
-								setZones((prev) => ({
+								setZonesOverrides((prev) => ({
 									...prev,
 									backBlurbTopPaddingPx: Number(e.target.value),
 								}))
@@ -877,7 +981,7 @@ export default function CoverDesigner({
 							<button
 								type="button"
 								onClick={() =>
-									setZones((prev) => ({ ...prev, backTextColor: "#f8fafc" }))
+									setZonesOverrides((prev) => ({ ...prev, backTextColor: "#f8fafc" }))
 								}
 								className={`px-2.5 py-1 rounded-xs ${
 									zones.backTextColor === "#f8fafc"
@@ -890,7 +994,7 @@ export default function CoverDesigner({
 							<button
 								type="button"
 								onClick={() =>
-									setZones((prev) => ({ ...prev, backTextColor: "#0f172a" }))
+									setZonesOverrides((prev) => ({ ...prev, backTextColor: "#0f172a" }))
 								}
 								className={`px-2.5 py-1 rounded-xs ${
 									zones.backTextColor === "#0f172a"
@@ -907,7 +1011,7 @@ export default function CoverDesigner({
 								type="checkbox"
 								checked={Boolean(zones.backTextBackdrop)}
 								onChange={(e) =>
-									setZones((prev) => ({
+									setZonesOverrides((prev) => ({
 										...prev,
 										backTextBackdrop: e.target.checked,
 									}))

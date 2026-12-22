@@ -191,6 +191,8 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 								trimSize={studio.trimSize}
 								spineWidth={studio.spineWidth}
 								coverTheme={studio.coverTheme}
+								spineDesign={studio.spineDesign}
+								coverBackground={studio.coverBackground}
 							/>
 						</div>
 					)}
@@ -258,7 +260,10 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						onGenerateTOC={studio.handleGenerateTOC}
 						onInsertBlock={(type) => editorRef.current?.insertDesignBlock(type)}
 						coverTheme={studio.coverTheme}
-						onCoverThemeChange={studio.setCoverTheme}
+						onCoverThemeChange={(theme) => {
+							studio.setCoverTheme(theme);
+							studio.setWorkspaceMode("cover")
+						}}
 						subtitle={studio.subtitle}
 						onSubtitleChange={studio.setSubtitle}
 						backBlurb={studio.backBlurb}
@@ -267,6 +272,17 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						onAuthorNameChange={studio.setAuthorName}
 						authorBio={studio.authorBio}
 						onAuthorBioChange={studio.setAuthorBio}
+						coverBackground={studio.coverBackground}
+						onCoverBackgroundChange={(bg) => {
+							studio.setCoverBackground(bg);
+							studio.setWorkspaceMode("cover");
+						}}
+						spineDesign={studio.spineDesign}
+						onSpineDesignChange={(spine) => {
+							studio.setSpineDesign(spine);
+							studio.setWorkspaceMode("cover")
+						}}
+
 					/>
 				</div>
 

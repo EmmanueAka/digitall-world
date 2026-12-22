@@ -1,7 +1,6 @@
 export type WorkspaceMode = "edit" | "cover" | "preview";
 export type InspectorTab = "ai-edit" | "typography" | "cover-studio";
 export type PaperStock = "60# Cream" | "50# White";
-export type CoverThemeKey = "navy-amber" | "emerald-gold" | "obsidian";
 export type TrimSize =
 	| '4.25" × 6.87"' // Pocket Mass Market Paperback
 	| '5" × 8"'       // Fiction / Novella Standard
@@ -18,6 +17,20 @@ export type TrimSize =
 export type PageNumberStyle = "numeric" | "roman" | "roman-lower";
 export type PageNumberFormat = "number-only" | "page-x" | "page-x-of-y" | "dash-x-dash";
 export type PageNumberPosition = "footer-center" | "footer-right" | "footer-left" | "header-right";
+
+export interface JacketColorPreset{
+	key: string;
+	name: string;
+	frontBg: string;
+	spineBg: string;
+	spineText: string;
+	accentHex: string;
+	titleHex: string;
+	backTextHex: string;
+	tagline: string;
+}
+
+
 
 export type HeadingStyleKey =
 	| "classic-serif"
@@ -48,7 +61,7 @@ export interface Chapter {
 
 export interface AISuggestion {
 	id: string;
-	category: "Grammar & Punctuation"| "Active Voice" | "Style & Clarity" | "Book Typography" | "Originality & Plagiarism";
+	category: "Grammar & Punctuation"| "Active Voice" | "Style & Clarity" | "Book Typography" | "Originality & Plagiarism" | "Typography" | "Pacing";
 	page: number;
 	original: string;
 	replacement: string;
@@ -448,4 +461,152 @@ export const BOOK_INTERIOR_TEMPLATES: BookInteriorTemplate[] = [
 			hideNumberOnFirstPage: true,
 		},
 	},
+];
+
+export const JACKET_COLOR_PRESETS: JacketColorPreset[] = [
+	{
+		key: "navy-amber",
+		name: "Midnight & Gold",
+		tagline: "Navy jacket • Gold foil spine",
+		frontBg: "linear-gradient(155deg, #071e32 0%, #0a3d62 60%, #051829 100%)",
+		spineBg: "#06192a",
+		spineText: "#fbbf24",
+		accentHex: "#f59e0b",
+		titleHex: "#ffffff",
+		backTextHex: "#f8fafc",
+	},
+	{
+		key: "emerald-gold",
+		name: "Forest & Brass",
+		tagline: "Emerald jacket • Warm brass spine",
+		frontBg: "linear-gradient(160deg, #063729 0%, #064e3b 60%, #022c22 100%)",
+		spineBg: "#03261d",
+		spineText: "#fde68a",
+		accentHex: "#fbbf24",
+		titleHex: "#ecfdf5",
+		backTextHex: "#ecfdf5",
+	},
+	{
+		key: "obsidian",
+		name: "Obsidian & Mustard",
+		tagline: "Vibrant gold jacket • Jet-black spine",
+		frontBg: "linear-gradient(180deg, #fcc409 0%, #f5b400 100%)",
+		spineBg: "#111111",
+		spineText: "#fcc409",
+		accentHex: "#111111",
+		titleHex: "#111111",
+		backTextHex: "#141414",
+	},
+	{
+		key: "terracotta-sand",
+		name: "Terracotta & Ochre",
+		tagline: "Warm clay sky • Deep umber spine",
+		frontBg: "linear-gradient(180deg, #c94624 0%, #c94624 62%, #f2ae2e 62%, #f2ae2e 100%)",
+		spineBg: "#7c240e",
+		spineText: "#fde68a",
+		accentHex: "#f2ae2e",
+		titleHex: "#fef3c7",
+		backTextHex: "#fef3c7",
+	},
+	{
+		key: "royal-burgundy",
+		name: "Burgundy & Parchment",
+		tagline: "Crimson cloth • Antique gold spine",
+		frontBg: "linear-gradient(160deg, #3b0d18 0%, #581324 58%, #2a0810 100%)",
+		spineBg: "#24070e",
+		spineText: "#fde68a",
+		accentHex: "#f59e0b",
+		titleHex: "#fef3c7",
+		backTextHex: "#fef3c7",
+	},
+	{
+		key: "teal-watercolor",
+		name: "Storybook Aqua",
+		tagline: "Turquoise wash • Deep teal spine",
+		frontBg: "radial-gradient(circle at 50% 50%, #7ce8e6 0%, #24c6c6 62%, #139e9e 100%)",
+		spineBg: "#0e7474",
+		spineText: "#ffffff",
+		accentHex: "#fef08a",
+		titleHex: "#0f292e",
+		backTextHex: "#0f292e",
+	},
+];
+
+
+export type CoverThemeKey = "navy-amber" | "emerald-gold" | "obsidian" | "royal-burgundy" | "terracotta-sand";
+export type CoverBackgroundKey = "none" | "royal-navy" | "botanical-saga" | "storybook-teal" | "desert-horizon" | "gothic-cathedral";
+export type SpineDesignKey = "classic-solid" | "gold-ruled" | "contrast-black" | "split-band" | "minimal-foil";
+
+export interface CoverBackgroundPreset {
+	key: CoverBackgroundKey;
+	name: string;
+	category: string;
+	frontImageUrl: string;
+	backImageUrl: string;
+	fallbackGradient: string;
+}
+
+export interface SpineDesignPreset {
+	key: SpineDesignKey;
+	name: string;
+	description: string;
+}
+
+export const COVER_BACKGROUND_PRESETS: CoverBackgroundPreset[] = [
+	{
+		key: "none",
+		name: "Pure Color Only",
+		category: "Solid / Gradient",
+		frontImageUrl: "",
+		backImageUrl: "",
+		fallbackGradient: "none",
+	},
+	{
+		key: "royal-navy",
+		name: "Royal Executive Plate",
+		category: "Business",
+		frontImageUrl: "/templates/covers/royal-navy-front.png",
+		backImageUrl: "/templates/covers/royal-navy-back.png",
+		fallbackGradient: "linear-gradient(155deg, #071e32 0%, #0a3d62 60%, #051829 100%)",
+	},
+	{
+		key: "botanical-saga",
+		name: "Botanical Portrait",
+		category: "Novel & Memoir",
+		frontImageUrl: "/templates/covers/literary-botanical-front.png",
+		backImageUrl: "/templates/covers/literary-botanical-back.png",
+		fallbackGradient: "linear-gradient(165deg, #2d5a43 0%, #1d3544 100%)",
+	},
+	{
+		key: "storybook-teal",
+		name: "Storybook Watercolor",
+		category: "Children's",
+		frontImageUrl: "/templates/covers/storybook-teal-front.png",
+		backImageUrl: "/templates/covers/storybook-teal-back.png",
+		fallbackGradient: "radial-gradient(circle at 50% 50%, #7ce8e6 0%, #139e9e 100%)",
+	},
+	{
+		key: "desert-horizon",
+		name: "Terracotta Horizon",
+		category: "Literary",
+		frontImageUrl: "/templates/covers/desert-horizon-front.png",
+		backImageUrl: "/templates/covers/desert-horizon-back.png",
+		fallbackGradient: "linear-gradient(180deg, #c94624 0%, #c94624 62%, #f2ae2e 62%, #f2ae2e 100%)",
+	},
+	{
+		key: "gothic-cathedral",
+		name: "Crimson & Gold Plaque",
+		category: "Fantasy",
+		frontImageUrl: "/templates/covers/gothic-plaque-front.png",
+		backImageUrl: "/templates/covers/gothic-plaque-back.png",
+		fallbackGradient: "radial-gradient(circle at 50% 36%, #e5b769 0%, #581324 100%)",
+	},
+];
+
+export const SPINE_DESIGN_PRESETS: SpineDesignPreset[] = [
+	{ key: "classic-solid", name: "Classic Matching", description: "Matches cover color seamlessly" },
+	{ key: "contrast-black", name: "Jet-Black Contrast", description: "Bold dark spine with gold text" },
+	{ key: "gold-ruled", name: "Gold-Ruled Heritage", description: "Top & bottom foil bands + crest" },
+	{ key: "split-band", name: "Two-Tone Split", description: "Accent color block at lower spine" },
+	{ key: "minimal-foil", name: "Minimalist Line", description: "Clean vertical rule & publisher mark" },
 ];

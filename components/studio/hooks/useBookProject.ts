@@ -11,7 +11,13 @@ import {
 	PaperStock,
 	PageLayoutConfig,
 	TrimSize,
-	WorkspaceMode, BookTemplateKey, BOOK_INTERIOR_TEMPLATES, HeadingStyleKey, BindingType,
+	WorkspaceMode,
+	BookTemplateKey,
+	BOOK_INTERIOR_TEMPLATES,
+	HeadingStyleKey,
+	BindingType,
+	CoverBackgroundKey,
+	SpineDesignKey,
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
@@ -55,6 +61,9 @@ export function useBookProject(projectId: string) {
 		pageNumberPosition: "footer-center",
 		hideNumberOnFirstPage: false,
 	});
+
+	const [coverBackground, setCoverBackground] = useState<CoverBackgroundKey>("royal-navy")
+	const [spineDesign, setSpineDesign] = useState<SpineDesignKey>("classic-solid")
 
 
 	const [coverTheme, setCoverTheme] = useState<CoverThemeKey>("navy-amber");
@@ -211,6 +220,9 @@ export function useBookProject(projectId: string) {
 				if (saved.authorName) setAuthorName(saved.authorName);
 				if (saved.authorBio) setAuthorBio(saved.authorBio);
 				if (saved.retailPrice) setRetailPrice(saved.retailPrice);
+				if(saved.coverTheme) setCoverTheme(saved.coverTheme);
+				if(saved.coverBackground) setCoverBackground(saved.coverBackground);
+				if(saved.spineDesign) setSpineDesign(saved.spineDesign);
 				if (typeof saved.isPublishedToStore === "boolean") {
 					setIsPublishedToStore(saved.isPublishedToStore);
 				}
@@ -250,10 +262,12 @@ export function useBookProject(projectId: string) {
 				headingStyle,
 				activeChapterId,
 				dropCapsEnabled,
+				coverTheme,
+				coverBackground,
+				spineDesign,
 				trimSize,
 				paperStock,
 				pageLayout,
-				coverTheme,
 				lineSpacing,
 				backBlurb,
 				authorName,
@@ -582,6 +596,8 @@ export function useBookProject(projectId: string) {
 		setIsPublishedToStore,
 		totalWordCount,
 		estimatedPages,
+		setCoverBackground,
+		setSpineDesign,
 		spineWidth,
 		handleFileUpload,
 		handleUpdateChapter,
@@ -591,6 +607,8 @@ export function useBookProject(projectId: string) {
 		handleDismissSuggestion,
 		handleRunAIScan,
 		handleDownloadFile,
+		coverBackground,
+		spineDesign,
 		handleAIAutoEdit
 	};
 }

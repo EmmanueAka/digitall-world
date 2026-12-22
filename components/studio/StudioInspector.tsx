@@ -6,6 +6,8 @@ import {
 	BindingType,
 	BookTemplateKey,
 	Chapter,
+	CoverBackgroundKey,
+	SpineDesignKey,
 	CoverThemeKey,
 	HeadingStyleKey,
 	InspectorTab,
@@ -40,11 +42,15 @@ interface StudioInspectorProps {
 	onGenerateTOC: () => void;
 	// Cover props
 	coverTheme: CoverThemeKey;
+	coverBackground?: CoverBackgroundKey;
+	spineDesign?: SpineDesignKey;
 	onCoverThemeChange: (theme: CoverThemeKey) => void;
 	subtitle: string;
 	onSubtitleChange: (val: string) => void;
 	backBlurb: string;
 	onBackBlurbChange: (val: string) => void;
+	onCoverBackgroundChange: (val: CoverBackgroundKey) => void;
+	onSpineDesignChange?: (val: SpineDesignKey) => void;
 	authorName: string;
 	onAuthorNameChange: (val: string) => void;
 	authorBio: string;
@@ -84,7 +90,11 @@ export default function StudioInspector({
 	                                        onAuthorNameChange,
 	                                        authorBio,
 	                                        onAuthorBioChange,
-											onInsertBlock
+											onInsertBlock,
+											spineDesign,
+											onCoverBackgroundChange,
+											onSpineDesignChange,
+											coverBackground
                                         }: StudioInspectorProps) {
 	return (
 		<aside className="bg-white border-l border-slate-200 flex flex-col">
@@ -158,6 +168,10 @@ export default function StudioInspector({
 				<CoverStudioPanel
 					coverTheme={coverTheme}
 					onCoverThemeChange={onCoverThemeChange}
+					coverBackground={coverBackground}
+					onCoverBackgroundChange={onCoverBackgroundChange}
+					spineDesign={spineDesign}
+					onSpineDesignChange={onSpineDesignChange}
 					subtitle={subtitle}
 					onSubtitleChange={onSubtitleChange}
 					backBlurb={backBlurb}
