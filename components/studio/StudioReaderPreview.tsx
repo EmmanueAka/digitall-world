@@ -10,7 +10,7 @@ interface ReaderPreviewProps {
 	retailPrice: string;
 	estimatedPages: number;
 	trimSize: TrimSize;
-	coverTheme: CoverThemeKey;
+	coverTheme: CoverThemeKey | string;
 	activeChapter: Chapter;
 	onReturnToEditor: () => void;
 }
@@ -26,11 +26,15 @@ export default function ReaderPreview({
 	                                      activeChapter,
 	                                      onReturnToEditor,
                                       }: ReaderPreviewProps) {
-	const bgClass = {
+	const bgClassMap: Record<string, string> = {
 		"navy-amber": "bg-[#0a3d62]",
 		"emerald-gold": "bg-emerald-950",
 		obsidian: "bg-slate-900",
-	}[coverTheme];
+		"royal-burgundy": "bg-[#581324]",
+		"terracotta-sand": "bg-[#c94624]",
+	};
+
+	const activeBgClass = bgClassMap[coverTheme] ?? "bg-[#0a3d62]";
 
 	return (
 		<div className="flex flex-col flex-1 min-w-0">
@@ -51,7 +55,7 @@ export default function ReaderPreview({
 				<div className="w-full max-w-[740px] bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-8 flex flex-col gap-6">
 					<div className="flex flex-col sm:flex-row gap-6 items-start pb-6 border-b border-slate-200">
 						<div
-							className={`w-40 h-56 rounded-lg shadow-md ${bgClass} text-white p-4 flex flex-col justify-between shrink-0`}
+							className={`w-40 h-56 rounded-lg shadow-md ${activeBgClass} text-white p-4 flex flex-col justify-between shrink-0`}
 						>
 							<p className="text-sm font-bold uppercase leading-snug">{bookTitle}</p>
 							<p className="text-xs text-amber-300">{authorName}</p>

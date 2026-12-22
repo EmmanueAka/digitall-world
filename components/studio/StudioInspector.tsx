@@ -21,6 +21,7 @@ import CoverStudioPanel from "./inspector/CoverStudioPanel";
 interface StudioInspectorProps {
 	activeTab: InspectorTab;
 	onSelectTab: (tab: InspectorTab) => void;
+	onAcceptAllSuggestions?: () => void;
 	// AI Editor props
 	isScanningAI?: boolean;
 	suggestions: AISuggestion[];
@@ -73,6 +74,7 @@ export default function StudioInspector({
 	                                        trimSize,
 	                                        onTrimSizeChange,
 	                                        paperStock,
+											onAcceptAllSuggestions,
 	                                        onPaperStockChange,
 	                                        bindingType,
 	                                        onBindingTypeChange,
@@ -142,6 +144,7 @@ export default function StudioInspector({
 					onRunAIScan={onRunAIScan}
 					originalityScore={originalityScore}
 					isScanning={isScanningAI}
+					onAcceptAllSuggestions={onAcceptAllSuggestions}
 					onAcceptSuggestion={onAcceptSuggestion}
 					onDismissSuggestion={onDismissSuggestion}
 				/>
