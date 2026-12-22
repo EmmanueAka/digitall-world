@@ -12,18 +12,19 @@ import {
 	Eye,
 	ImagePlus,
 	Layers,
-	RotateCw,
 	Ruler,
 	Sparkles,
 	Trash2,
 } from "lucide-react";
 import {
-	COVER_BACKGROUND_PRESETS,
+	COVER_BACKGROUND_PRESETS, CoverDesignState,
 	CoverThemeKey,
 	JACKET_COLOR_PRESETS,
 	JacketColorPreset,
 	TrimSize,
+	COMPANY_IMPRINT,
 } from "./types";
+import {BOOK_MOCKUP_PRESETS, BookMockupPresetKey} from "@/utils/bookMockupPresets";
 import {
 	BOOK_COVER_TEMPLATES,
 	BookGenreCategory,
@@ -49,6 +50,9 @@ interface CoverDesignerProps {
 	coverTheme: CoverThemeKey;
 	spineDesign: string;
 	coverBackground: string;
+	coverDesign?: CoverDesignState;
+	onUpdateCoverDesign?: (updates: Partial<CoverDesignState>) => void
+
 }
 
 const GENRE_FILTERS: BookGenreCategory[] = [
@@ -73,10 +77,10 @@ export default function CoverDesigner({
 	                                      coverTheme,
 	                                      spineDesign,
 	                                      coverBackground,
+	                                      coverDesign,
+	                                      onUpdateCoverDesign
                                       }: CoverDesignerProps) {
-	const [selectedTemplateKey, setSelectedTemplateKey] = useState<CoverTemplateKey>(
-		BOOK_COVER_TEMPLATES[0]?.key || "corel-royal-navy"
-	);
+
 	const [selectedGenre, setSelectedGenre] = useState<BookGenreCategory>("All");
 	const [viewMode, setViewMode] = useState<"back-focus" | "wraparound" | "3d-mockup">(
 		"wraparound"
@@ -84,6 +88,13 @@ export default function CoverDesigner({
 	const [mockupSide, setMockupSide] = useState<"front" | "back">("front");
 	const [showBleedGuides, setShowBleedGuides] = useState(false);
 
+	const [selectedMockupKey, setSelectedMockupKey] = useState<BookMockupPresetKey>("studio-flatlay")
+
+	const activeMockup = BOOK_MOCKUP_PRESETS.find((m) => m.key === selectedMockupKey) ||
+		BOOK_MOCKUP_PRESETS[0];
+
+	const selectedTemplateKey =
+		coverDesign?.selectedTemplateKey || BOOK_COVER_TEMPLATES[0]?.key || "cover-royal-navy"
 	const activeTemplate =
 		BOOK_COVER_TEMPLATES.find((t) => t.key === selectedTemplateKey) ||
 		BOOK_COVER_TEMPLATES[0];
@@ -112,8 +123,15 @@ export default function CoverDesigner({
 
 	const [hookHeadline, setHookHeadline] = useState("");
 	const [isbnCode, setIsbnCode] = useState("978-1-958412-04-6");
-	const [imprintName, setImprintName] = useState("SIGNS DIGITALL PRESS");
 
+
+	const readFileAsDataUrl = (file: File, onDone: (dataUrl: string) => void) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			if(typeof reader.result === "string") onDone(reader.result)
+		}
+		reader.readAsDataURL(file)
+	}
 	const frontBgInputRef = useRef<HTMLInputElement>(null);
 	const backBgInputRef = useRef<HTMLInputElement>(null);
 	const authorPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -151,13 +169,13 @@ export default function CoverDesigner({
 	}, []);
 
 	const handleSelectTemplate = (key: CoverTemplateKey) => {
-		setSelectedTemplateKey(key);
-		setCustomFrontBgUrl(null);
-		setCustomBackBgUrl(null);
 		const tpl = BOOK_COVER_TEMPLATES.find((t) => t.key === key);
-		if (tpl) {
-			setZonesOverrides({ ...tpl.zones });
-		}
+		onUpdateCoverDesign?.({
+			selectedTemplateKey: key,
+			customBackBgUrl: null,
+			customFrontBgUrl: null,
+			zonesOverrides: tpl ? { ...tpl.zones } : {}
+		})
 	};
 
 	const spinePx = Math.max(28, Math.round(parseFloat(spineWidth || "0.55") * 60));
@@ -250,6 +268,12 @@ export default function CoverDesigner({
 				style={{ background: activePreset.frontBg }}
 				className={`relative ${widthClass} ${heightClass} overflow-hidden flex flex-col justify-between p-7`}
 			>
+				{activeBgPreset.fallbackGradient && (
+					<div style={{ background: activeBgPreset.fallbackGradient}}
+					className="absolute inset-0 z-0 pointer-events-none"
+
+					/>
+				)}
 				{resolvedFrontBg && (
 					<img
 						key={resolvedFrontBg}
@@ -321,6 +345,15 @@ export default function CoverDesigner({
 			}}
 			className={`relative ${widthClass} ${heightClass} shadow-2xl overflow-hidden flex flex-col justify-between p-6 select-none`}
 		>
+
+			{activeBgPreset.fallbackGradient && (
+				<div
+					style={{ background: activeBgPreset.fallbackGradient}}
+					className="absolute inset-0 z-0 pointer-events-none"
+
+				/>
+			)}
+
 			{resolvedBackBg && (
 				<img
 					key={resolvedBackBg}
@@ -403,11 +436,23 @@ export default function CoverDesigner({
 				</div>
 
 				<div className="flex items-end justify-between gap-2">
-					<div className="flex flex-col">
-						<span className="text-[8.5px] font-bold uppercase tracking-[0.2em] opacity-90">
-							{imprintName}
-						</span>
-						<span className="text-[8px] opacity-75">KDP &amp; Bookstore Edition</span>
+					<div className="flex items-center gap-2 min-w-0">
+						<img
+							src={COMPANY_IMPRINT.logo}
+							alt={COMPANY_IMPRINT.name}
+							onError={(e) => {
+								e.currentTarget.style.display="none";
+							}}
+							className='w-7 h-7 object-contain rounded-xs bg-black/95 p-0.5 shadow-2xs shrink-0'
+						/>
+						<div  className='flex flex-col min-w-0'>
+							<span className='text-[8.5px] font-bold uppercase tracking-[0.2em] opacity-95 truncate'>
+								{COMPANY_IMPRINT.name}
+							</span>
+							<span className='text-[8px] opacity-75'>
+								{COMPANY_IMPRINT.tagline}
+							</span>
+						</div>
 					</div>
 
 					<div className="bg-white text-slate-900 rounded-xs px-2 py-1 shadow-md flex flex-col items-center border border-slate-300">
@@ -442,7 +487,7 @@ export default function CoverDesigner({
 				accept="image/*"
 				onChange={(e) => {
 					const f = e.target.files?.[0];
-					if (f) setCustomFrontBgUrl(URL.createObjectURL(f));
+					if(f) readFileAsDataUrl(f, setCustomFrontBgUrl)
 					e.target.value = "";
 				}}
 				className="hidden"
@@ -453,7 +498,7 @@ export default function CoverDesigner({
 				accept="image/*"
 				onChange={(e) => {
 					const f = e.target.files?.[0];
-					if (f) setCustomBackBgUrl(URL.createObjectURL(f));
+					if (f) readFileAsDataUrl(f, setCustomBackBgUrl)
 					e.target.value = "";
 				}}
 				className="hidden"
@@ -464,7 +509,7 @@ export default function CoverDesigner({
 				accept="image/*"
 				onChange={(e) => {
 					const f = e.target.files?.[0];
-					if (f) setAuthorPhotoUrl(URL.createObjectURL(f));
+					if (f) readFileAsDataUrl(f, setAuthorPhotoUrl);
 					e.target.value = "";
 				}}
 				className="hidden"
@@ -566,7 +611,16 @@ export default function CoverDesigner({
 								>
 									{editableTitle} • <span className="opacity-80">{editableAuthor}</span>
 								</div>
-								<span className="text-[9px] font-extrabold">SDP</span>
+								<div className='rounded-full bg-black backdrop-blur-2xl '>
+									<img
+										src={COMPANY_IMPRINT.logo}
+										alt={COMPANY_IMPRINT.name}
+										onError={(e) => {
+											e.currentTarget.style.display="none";
+										}}
+										className='w-5 h-5 object-contain rounded-2xs p-0.5'
+									/>
+								</div>
 							</div>
 
 							{renderFrontCover("w-[310px] sm:w-[340px]", "min-h-[510px]")}
@@ -575,57 +629,131 @@ export default function CoverDesigner({
 				)}
 
 				{viewMode === "3d-mockup" && (
-					<div className="flex flex-col items-center gap-5 py-2">
-						<div style={{ perspective: "1400px" }} className="py-4">
-							<div
-								style={{
-									transform:
-										mockupSide === "front"
-											? "rotateY(-24deg) rotateX(4deg)"
-											: "rotateY(24deg) rotateX(4deg)",
-									transformStyle: "preserve-3d",
-									transition: "transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)",
-								}}
-								className="relative flex items-stretch shadow-[0_30px_60px_-15px_rgba(15,23,42,0.55)] rounded-sm"
-							>
-								{mockupSide === "back" && (
-									<div
-										style={{
-											width: `${Math.min(34, spinePx)}px`,
-											background:
-												"repeating-linear-gradient(90deg, #f8f5ec 0px, #e7e0cf 2px, #f8f5ec 4px)",
-										}}
-										className="border-y border-l border-slate-300 rounded-l-xs shrink-0"
-									/>
-								)}
-
-								{mockupSide === "front"
-									? renderFrontCover("w-[320px] sm:w-[350px]", "min-h-[510px]")
-									: renderBackCover("w-[320px] sm:w-[350px]", "min-h-[510px]")}
-
-								{mockupSide === "front" && (
-									<div
-										style={{
-											width: `${Math.min(34, spinePx)}px`,
-											background:
-												"repeating-linear-gradient(90deg, #f8f5ec 0px, #e7e0cf 2px, #f8f5ec 4px)",
-										}}
-										className="border-y border-r border-slate-300 rounded-r-xs shrink-0"
-									/>
-								)}
-							</div>
+					<div
+						className={`w-full rounded-xl ${activeMockup.stageBgClass} py-10 px-4 sm:px-8 flex flex-col items-center justify-center gap-7 transition-colors duration-300`}
+					>
+						{/* Mockup Scene Selector Pills */}
+						<div className="flex flex-wrap items-center justify-center gap-1.5 bg-white/85 backdrop-blur-xs p-1.5 rounded-full border border-slate-300/70 shadow-2xs">
+							{BOOK_MOCKUP_PRESETS.map((preset) => {
+								const isSelected = preset.key === selectedMockupKey;
+								return (
+									<button
+										key={preset.key}
+										type="button"
+										onClick={() => setSelectedMockupKey(preset.key)}
+										className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+											isSelected
+												? "bg-[#0a3d62] text-white shadow-2xs"
+												: "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+										}`}
+									>
+										{preset.name}
+									</button>
+								);
+							})}
 						</div>
 
-						<button
-							type="button"
-							onClick={() =>
-								setMockupSide((prev) => (prev === "front" ? "back" : "front"))
-							}
-							className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-md transition"
-						>
-							<RotateCw className="w-3.5 h-3.5" />
-							Flip Book to {mockupSide === "front" ? "Back Cover" : "Front Cover"}
-						</button>
+						{/* Active Mockup Stage */}
+						{activeMockup.isDuoSpread ? (
+							<div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8 py-2">
+								{/* Front Cover Plinth */}
+								<div className="relative">
+									<div
+										aria-hidden="true"
+										className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
+									/>
+									<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
+										{renderFrontCover("w-[250px] sm:w-[275px]", "min-h-[400px]")}
+										<div className="absolute inset-y-0 left-0 w-3.5 bg-gradient-to-r from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+										<div className="absolute inset-y-0 left-3.5 w-[2px] bg-gradient-to-r from-black/30 to-white/35 pointer-events-none z-20" />
+										<div className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`} />
+									</div>
+								</div>
+
+								{/* Back Cover Plinth */}
+								<div className="relative">
+									<div
+										aria-hidden="true"
+										className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
+									/>
+									<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
+										{renderBackCover("w-[250px] sm:w-[275px]", "min-h-[400px]")}
+										<div className="absolute inset-y-0 right-0 w-3.5 bg-gradient-to-l from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+										<div className="absolute inset-y-0 right-3.5 w-[2px] bg-gradient-to-l from-black/30 to-white/35 pointer-events-none z-20" />
+										<div className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`} />
+									</div>
+								</div>
+							</div>
+						) : (
+							<div
+								style={activeMockup.tiltStyle}
+								className="relative flex items-center justify-center transition-transform duration-500"
+							>
+								{/* Soft Studio Shadows */}
+								<div
+									aria-hidden="true"
+									className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
+								/>
+								<div
+									aria-hidden="true"
+									className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowSecondaryClass}`}
+								/>
+
+								{/* Physical Book Body */}
+								<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
+									{mockupSide === "front" ? (
+										<div className="relative">
+											{renderFrontCover("w-[320px] sm:w-[355px]", "min-h-[515px]")}
+											<div className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+											<div className="absolute inset-y-0 left-4 w-[2px] bg-gradient-to-r from-black/30 to-white/35 pointer-events-none z-20" />
+										</div>
+									) : (
+										<div className="relative">
+											{renderBackCover("w-[320px] sm:w-[355px]", "min-h-[515px]")}
+											<div className="absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+											<div className="absolute inset-y-0 right-4 w-[2px] bg-gradient-to-l from-black/30 to-white/35 pointer-events-none z-20" />
+										</div>
+									)}
+
+									<div
+										aria-hidden="true"
+										className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
+									/>
+									<div
+										aria-hidden="true"
+										className="absolute inset-0 border-t border-r border-white/40 pointer-events-none z-20"
+									/>
+								</div>
+							</div>
+						)}
+
+						{/* Front / Back Switcher (Hidden in Duo Spread where both show simultaneously) */}
+						{!activeMockup.isDuoSpread && (
+							<div className="flex items-center gap-2.5">
+								<button
+									type="button"
+									onClick={() => setMockupSide("front")}
+									className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+										mockupSide === "front"
+											? "bg-[#0a3d62] text-white shadow-sm"
+											: "bg-white/90 text-slate-700 hover:bg-white border border-slate-300"
+									}`}
+								>
+									Front Cover Mockup
+								</button>
+								<button
+									type="button"
+									onClick={() => setMockupSide("back")}
+									className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+										mockupSide === "back"
+											? "bg-[#0a3d62] text-white shadow-sm"
+											: "bg-white/90 text-slate-700 hover:bg-white border border-slate-300"
+									}`}
+								>
+									Back Cover Mockup
+								</button>
+							</div>
+						)}
 					</div>
 				)}
 			</div>
@@ -1045,15 +1173,6 @@ export default function CoverDesigner({
 					</div>
 
 					<div className="grid grid-cols-2 gap-2">
-						<label className="flex flex-col gap-1">
-							<span className="font-semibold text-slate-600">Publisher Imprint</span>
-							<input
-								type="text"
-								value={imprintName}
-								onChange={(e) => setImprintName(e.target.value)}
-								className="border border-slate-200 rounded-md px-2 py-1.5 text-slate-800 focus:outline-none focus:border-[#0a3d62]"
-							/>
-						</label>
 						<div className="flex flex-col gap-1">
 							<span className="font-semibold text-slate-600">Author Portrait</span>
 							<button

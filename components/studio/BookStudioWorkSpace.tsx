@@ -193,6 +193,8 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 								coverTheme={studio.coverTheme}
 								spineDesign={studio.spineDesign}
 								coverBackground={studio.coverBackground}
+								coverDesign={studio.coverDesign}
+								onUpdateCoverDesign={studio.handleUpdateCoverDesign}
 							/>
 						</div>
 					)}

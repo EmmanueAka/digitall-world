@@ -18,6 +18,8 @@ import {
 	BindingType,
 	CoverBackgroundKey,
 	SpineDesignKey,
+	CoverDesignState,
+	DEFAULT_COVER_DESIGN_STATE
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
@@ -78,6 +80,8 @@ export function useBookProject(projectId: string) {
 
 	const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
 	const [isPublishedToStore, setIsPublishedToStore] = useState(false);
+
+	const [coverDesign, setCoverDesign] = useState<CoverDesignState>(DEFAULT_COVER_DESIGN_STATE)
 
 
 	// Track whether localStorage restoration has committed to state
@@ -188,6 +192,7 @@ export function useBookProject(projectId: string) {
 		setWorkspaceMode("edit");
 	};
 
+
 	useEffect(() => {
 		let isMounted = true;
 
@@ -223,6 +228,9 @@ export function useBookProject(projectId: string) {
 				if(saved.coverTheme) setCoverTheme(saved.coverTheme);
 				if(saved.coverBackground) setCoverBackground(saved.coverBackground);
 				if(saved.spineDesign) setSpineDesign(saved.spineDesign);
+				if(saved.coverDesign){
+					setCoverDesign((prev) => ({...prev, ...saved.coverDesign}));
+				}
 				if (typeof saved.isPublishedToStore === "boolean") {
 					setIsPublishedToStore(saved.isPublishedToStore);
 				}
@@ -239,6 +247,10 @@ export function useBookProject(projectId: string) {
 		};
 	}, [storageKey]);
 
+
+	const handleUpdateCoverDesign = (updates: Partial<CoverDesignState>) => {
+		setCoverDesign((prev) => ({...prev, ...updates}))
+	}
 
 // 2. Debounced persistence to IndexedDB 1s after user stops editing
 	useEffect(() => {
@@ -265,6 +277,7 @@ export function useBookProject(projectId: string) {
 				coverTheme,
 				coverBackground,
 				spineDesign,
+				coverDesign,
 				trimSize,
 				paperStock,
 				pageLayout,
@@ -580,6 +593,8 @@ export function useBookProject(projectId: string) {
 		originalityScore,
 		coverTheme,
 		setCoverTheme,
+		coverDesign,
+		handleUpdateCoverDesign,
 		backBlurb,
 		setBackBlurb,
 		authorName,

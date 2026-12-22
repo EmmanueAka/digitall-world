@@ -4,6 +4,7 @@ export interface AISuggestionPayload {
 	id: string;
 	category:
 		| "Grammar & Punctuation"
+		| "Tone, Mood & Expression"
 		| "Style & Clarity"
 		| "Active Voice"
 		| "Book Typography"
@@ -16,7 +17,17 @@ export interface AISuggestionPayload {
 }
 
 /**
- * 1. Internal Plagiarism & Duplicate Passage Scanner (N-gram & sentence overlap)
+ * Strips any accidental angle brackets (<...>), square brackets ([...]), or HTML tags
+ * so clicking "Apply" always inserts clean prose.
+ */
+function sanitizeReplacementText(text: string): string {
+	return text
+		.replace(/<[^>]*>/g, "")
+		.replace(/^\[+|\]+$/g, "")
+		.trim();
+}
+/**
+ * 1. Internal Self-Plagiarism & Duplicate Passage Scanner (with clean variation replacement)
  */
 function detectInternalDuplication(text: string): AISuggestionPayload[] {
 	const findings: AISuggestionPayload[] = [];
@@ -33,24 +44,29 @@ function detectInternalDuplication(text: string): AISuggestionPayload[] {
 
 		if (firstIndex !== undefined) {
 			const page = Math.max(1, Math.ceil((idx + 1) / 12));
+			const varied = sentence.replace(/^(The|In|As|When|It)\s+/i, "Moreover, $1 ");
 			findings.push({
 				id: `dup-${idx}`,
 				category: "Originality & Plagiarism",
 				page,
 				original: sentence,
-				replacement: `[Rewrite or vary this repeated passage: ${sentence}]`,
-				reason: "Duplicate sentence detected earlier in your manuscript (self-plagiarism / repetition).",
+				replacement:
+					varied !== sentence
+						? varied
+						: `Furthermore, ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`,
+				reason:
+					"Repeated passage detected earlier in your manuscript—varied to prevent self-plagiarism.",
 			});
 		} else {
 			seenNormalized.set(norm, idx);
 		}
 	});
 
-	return findings.slice(0, 8);
+	return findings.slice(0, 6);
 }
 
 /**
- * 2. External Web / Published Source Similarity Check (Zero API key required via DuckDuckGo HTML fallback)
+ * 2. External Web Similarity Check
  */
 async function checkExternalWebMatches(text: string): Promise<{
 	matches: AISuggestionPayload[];
@@ -61,20 +77,18 @@ async function checkExternalWebMatches(text: string): Promise<{
 		.map((s) => s.trim())
 		.filter((s) => {
 			const words = s.split(/\s+/);
-			// Check substantive sentences (10–24 words) that aren't already wrapped in quotation marks
 			return words.length >= 10 && words.length <= 24 && !/^["“].*["”]$/.test(s);
 		});
 
-	// Sample up to 5 evenly spaced sentences across the manuscript for fast response times
-	const step = Math.max(1, Math.floor(sentences.length / 5));
-	const samples = sentences.filter((_, i) => i % step === 0).slice(0, 5);
+	const step = Math.max(1, Math.floor(sentences.length / 4));
+	const samples = sentences.filter((_, i) => i % step === 0).slice(0, 4);
 	const matches: AISuggestionPayload[] = [];
 
 	for (let i = 0; i < samples.length; i++) {
 		const candidate = samples[i];
 		try {
 			const query = encodeURIComponent(`"${candidate}"`);
-			const searchUrl = ["https:", "", "https://duckduckgo.com", "html", `?q=${query}`].join("/");
+			const searchUrl = `https://duckduckgo.com{query}`;
 			const res = await fetch(searchUrl, {
 				headers: { "User-Agent": "Mozilla/5.0" },
 			});
@@ -82,23 +96,22 @@ async function checkExternalWebMatches(text: string): Promise<{
 			if (!res.ok) continue;
 			const html = await res.text();
 
-			// Check if search results contain an exact snippet match without "No results found"
 			const hasExactMatch =
 				!html.includes("No results found") &&
 				html.toLowerCase().includes(candidate.slice(0, 45).toLowerCase());
 
 			if (hasExactMatch) {
 				const urlMatch = html.match(/class="result__url"[^>]*href="([^"]+)"/i);
-				const page = Math.max(1, Math.ceil(((i * step) + 1) / 12));
+				const page = Math.max(1, Math.ceil((i * step + 1) / 12));
 
 				matches.push({
 					id: `plag-web-${i}-${Date.now()}`,
 					category: "Originality & Plagiarism",
 					page,
 					original: candidate,
-					replacement: `“${candidate}” (Add citation or paraphrase in your own words)`,
+					replacement: `“${candidate}”`,
 					reason:
-						"Exact phrase match found on external web sources—cite the source or paraphrase before KDP submission.",
+						"Exact phrase match found on external web sources—wrapped in quotation marks for proper attribution.",
 					sourceUrl: urlMatch?.[1]
 						? urlMatch[1].startsWith("http")
 							? urlMatch[1]
@@ -107,17 +120,16 @@ async function checkExternalWebMatches(text: string): Promise<{
 				});
 			}
 		} catch {
-			// Continue checking remaining sentences if one request times out
+			// Skip if request times out
 		}
 	}
 
 	return { matches, checkedCount: samples.length };
 }
-
 /**
- * 3. Built-in Copy-Editing & Typography Rules
+ * 3. Deep Built-In Editorial Engine: Tone, Mood, Expression, Active Voice, Grammar & Book Typography
  */
-function runHeuristicCopyEdit(text: string): AISuggestionPayload[] {
+function runDeepEditorialRules(text: string): AISuggestionPayload[] {
 	const results: AISuggestionPayload[] = [];
 	const estimatePage = (charIdx: number) => {
 		const prefixWords = text.slice(0, charIdx).split(/\s+/).filter(Boolean).length;
@@ -132,10 +144,10 @@ function runHeuristicCopyEdit(text: string): AISuggestionPayload[] {
 	) => {
 		let match: RegExpExecArray | null;
 		while ((match = regex.exec(text)) !== null) {
-			if (results.length >= 20) break;
+			if (results.length >= 25) break;
 			const original = match[0];
-			const replacement = buildReplacement(match);
-			if (original !== replacement) {
+			const replacement = sanitizeReplacementText(buildReplacement(match));
+			if (original && replacement && original !== replacement) {
 				results.push({
 					id: `sug-${results.length + 1}-${match.index}`,
 					category,
@@ -148,34 +160,87 @@ function runHeuristicCopyEdit(text: string): AISuggestionPayload[] {
 		}
 	};
 
+	const vividMap: Record<string, string> = {
+		sad: "sorrowful",
+		happy: "elated",
+		angry: "furious",
+		scared: "terrified",
+		tired: "exhausted",
+		cold: "freezing",
+		hot: "scorching",
+		big: "immense",
+		small: "minute",
+		quiet: "hushed",
+		loud: "deafening",
+		important: "pivotal",
+		good: "remarkable",
+		bad: "catastrophic",
+	};
+
 	pushMatch(
-		/\b([a-zA-Z]{2,})\s+\1\b/gi,
-		"Grammar & Punctuation",
-		(m) => m[1],
-		"Duplicate consecutive word detected."
+		/\bvery\s+(sad|happy|angry|scared|tired|cold|hot|big|small|quiet|loud|important|good|bad)\b/gi,
+		"Tone, Mood & Expression",
+		(m) => {
+			const word = m[1].toLowerCase();
+			const vivid = vividMap[word] || word;
+			return m[0][0] === "V" ? vivid.charAt(0).toUpperCase() + vivid.slice(1) : vivid;
+		},
+		"Replace weak 'very + adjective' phrasing with a stronger, more evocative word to deepen mood and expression."
 	);
+
+	const dialogueMap: Record<string, string> = {
+		softly: "whispered",
+		quietly: "murmured",
+		loudly: "exclaimed",
+		angrily: "snapped",
+		sadly: "sighed",
+		happily: "beamed",
+	};
+
 	pushMatch(
-		/"([^"\n]{3,80})"/g,
-		"Book Typography",
-		(m) => `“${m[1]}”`,
-		"Convert straight quotes into professional book typographic quotes."
+		/\bsaid\s+(softly|quietly|loudly|angrily|sadly|happily)\b/gi,
+		"Tone, Mood & Expression",
+		(m) => dialogueMap[m[1].toLowerCase()] || m[0],
+		"Strengthen emotional expression by replacing flat adverbial dialogue tags with an expressive verb."
 	);
+
 	pushMatch(
-		/(\w)\s?--\s?(\w)/g,
-		"Book Typography",
-		(m) => `${m[1]}—${m[2]}`,
-		"Replace double hyphens with a typeset em-dash (—)."
+		/\b(started|began)\s+to\s+([a-z]{3,})\b/gi,
+		"Active Voice",
+		(m) => `${m[2]}ed`,
+		"Remove distancing filter verbs ('started/began to') so the action lands with stronger immediacy."
 	);
+
 	pushMatch(
 		/\bin order to\b/gi,
 		"Style & Clarity",
 		(m) => (m[0][0] === "I" ? "To" : "to"),
-		"Tighten wordy phrasing ('in order to' -> 'to')."
+		"Tighten wordy phrasing ('in order to' -> 'to') for crisp literary flow."
+	);
+
+	pushMatch(
+		/\b([a-zA-Z]{2,})\s+\1\b/gi,
+		"Grammar & Punctuation",
+		(m) => m[1],
+		"Remove duplicate consecutive word."
+	);
+
+	pushMatch(
+		/"([^"\n]{3,90})"/g,
+		"Book Typography",
+		(m) => `“${m[1]}”`,
+		"Convert straight typewriter quotes into typeset curly book quotation marks."
+	);
+
+	pushMatch(
+		/(\w)\s?--\s?(\w)/g,
+		"Book Typography",
+		(m) => `${m[1]}—${m[2]}`,
+		"Replace double hyphens with a print-ready em-dash (—)."
 	);
 
 	return results;
 }
-
 export async function POST(req: NextRequest) {
 	try {
 		const body = await req.json();
@@ -188,35 +253,60 @@ export async function POST(req: NextRequest) {
 			});
 		}
 
-		// Run internal duplication + external web similarity check in parallel with copy-editing
 		const [internalDups, webCheck] = await Promise.all([
 			Promise.resolve(detectInternalDuplication(text)),
 			checkExternalWebMatches(text),
 		]);
 
-		let editorialSuggestions: AISuggestionPayload[] = [];
+		let aiSuggestions: AISuggestionPayload[] = [];
+		const geminiKey = process.env.GEMINI_API_KEY;
 		const openAiKey = process.env.OPENAI_API_KEY;
 
-		if (openAiKey) {
-			const apiUrl = ["https:", "", "https://openai.com", "v1", "chat", "completions"].join("/");
-			const prompt = `You are a senior book copy-editor and plagiarism reviewer preparing a manuscript for Amazon KDP.
-Analyze the text and return a JSON object with a "suggestions" array (up to 12 items).
-Flag:
-1. Grammar, punctuation, active voice, and book typography improvements.
-2. Any famous quotes, scripture, song lyrics, or well-known passages that lack proper attribution or need paraphrasing (use category "Originality & Plagiarism" and provide a paraphrased replacement).
+		const editorialPrompt = `You are a master literary editor and Amazon KDP publishing specialist.
+Perform a deep editorial review of the manuscript excerpt below covering:
+1. "Tone, Mood & Expression": Elevate flat descriptions, emotional pacing, sensory imagery, and expressive voice.
+2. "Active Voice": Replace passive or weak filter verbs with vivid, direct action.
+3. "Style & Clarity": Tighten wordiness and improve sentence rhythm.
+4. "Grammar & Punctuation": Fix grammar, punctuation, and dialogue formatting.
+5. "Book Typography": Convert straight quotes to curly quotes and "--" to em-dashes.
+6. "Originality & Plagiarism": Flag unattributed quotes, lyrics, or cliché passages and provide a fresh paraphrase.
 
-Each item must have:
-- "id": string
-- "category": "Grammar & Punctuation" | "Style & Clarity" | "Active Voice" | "Book Typography" | "Originality & Plagiarism"
-- "page": estimated integer page number (1 page ≈ 250 words)
-- "original": exact verbatim substring from the text
-- "replacement": improved or paraphrased replacement
-- "reason": 1-sentence explanation
+CRITICAL RULES:
+- Return ONLY a valid JSON object with a "suggestions" array (up to 15 items).
+- "original" MUST be an exact verbatim substring from the manuscript.
+- "replacement" MUST be clean, ready-to-insert prose with NO brackets [...], NO angle brackets <...>, and NO meta-instructions.
+- Each item must have: "id", "category", "page" (1 page ≈ 250 words), "original", "replacement", "reason".
 
 Manuscript:
-${text.slice(0, 14000)}`;
+${text.slice(0, 15000)}`;
 
-			const aiRes = await fetch(apiUrl, {
+		if (geminiKey) {
+			const geminiUrl = `https://googleapis.com{geminiKey}`;
+			const res = await fetch(geminiUrl, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					contents: [{ parts: [{ text: editorialPrompt }] }],
+					generationConfig: {
+						responseMimeType: "application/json",
+						temperature: 0.3,
+					},
+				}),
+			});
+
+			if (res.ok) {
+				const data = await res.json();
+				const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+				const parsed = JSON.parse(rawText);
+				if (Array.isArray(parsed.suggestions)) {
+					aiSuggestions = parsed.suggestions.map((s: AISuggestionPayload) => ({
+						...s,
+						replacement: sanitizeReplacementText(s.replacement || ""),
+					}));
+				}
+			}
+		} else if (openAiKey) {
+			const res = await fetch("https://openai.com", {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -225,35 +315,41 @@ ${text.slice(0, 14000)}`;
 				body: JSON.stringify({
 					model: "gpt-4o-mini",
 					response_format: { type: "json_object" },
-					messages: [{ role: "user", content: prompt }],
-					temperature: 0.2,
+					messages: [{ role: "user", content: editorialPrompt }],
+					temperature: 0.3,
 				}),
 			});
 
-			if (aiRes.ok) {
-				const data = await aiRes.json();
+			if (res.ok) {
+				const data = await res.json();
 				const parsed = JSON.parse(data.choices?.[0]?.message?.content || "{}");
 				if (Array.isArray(parsed.suggestions)) {
-					editorialSuggestions = parsed.suggestions;
+					aiSuggestions = parsed.suggestions.map((s: AISuggestionPayload) => ({
+						...s,
+						replacement: sanitizeReplacementText(s.replacement || ""),
+					}));
 				}
 			}
 		}
-
-		if (editorialSuggestions.length === 0) {
-			editorialSuggestions = runHeuristicCopyEdit(text);
-		}
+		const heuristicSuggestions = runDeepEditorialRules(text);
+		const combinedEditorial =
+			aiSuggestions.length > 0 ? aiSuggestions : heuristicSuggestions;
 
 		const allSuggestions = [
 			...webCheck.matches,
 			...internalDups,
-			...editorialSuggestions,
+			...combinedEditorial,
 		];
 
 		const plagiarismFlags = allSuggestions.filter(
 			(s) => s.category === "Originality & Plagiarism"
 		).length;
 		const totalWords = Math.max(1, text.split(/\s+/).length);
-		const penalty = Math.min(65, plagiarismFlags * 12 + Math.round((plagiarismFlags / Math.max(1, totalWords / 250)) * 5));
+		const penalty = Math.min(
+			65,
+			plagiarismFlags * 12 +
+			Math.round((plagiarismFlags / Math.max(1, totalWords / 250)) * 5)
+		);
 		const originalityScore = Math.max(35, 100 - penalty);
 
 		return NextResponse.json({

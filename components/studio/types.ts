@@ -610,3 +610,52 @@ export const SPINE_DESIGN_PRESETS: SpineDesignPreset[] = [
 	{ key: "split-band", name: "Two-Tone Split", description: "Accent color block at lower spine" },
 	{ key: "minimal-foil", name: "Minimalist Line", description: "Clean vertical rule & publisher mark" },
 ];
+
+export interface CoverDesignState {
+	selectedTemplateKey: string;
+	zonesOverrides: {
+		frontTitleAlign?: "top" | "center" | "bottom";
+		frontTitleFont?: string;
+		frontTitleSizePx?: number;
+		frontTitleColor?: string;
+		frontSubtitleSizePx?: number;
+		frontSubtitleColor?: string;
+		frontAuthorAlign?: "top" | "bottom";
+		frontAuthorColor?: string;
+		backBlurbTopPaddingPx?: number;
+		backTextColor?: string;
+		backAccentColor?: string;
+		backTextBackdrop?: boolean;
+	};
+	titleOverride: string | null;
+	subtitleOverride: string | null;
+	authorOverride: string | null;
+	customFrontBgUrl: string | null;
+	customBackBgUrl: string | null;
+	authorPhotoUrl: string | null;
+	hookHeadline: string;
+	isbnCode: string;
+	imprintName: string;
+	imprintLogo: string;
+}
+
+export const DEFAULT_COVER_DESIGN_STATE: CoverDesignState = {
+	selectedTemplateKey: "corel-royal-navy",
+	zonesOverrides: {},
+	titleOverride: null,
+	subtitleOverride: null,
+	authorOverride: null,
+	customFrontBgUrl: null,
+	customBackBgUrl: null,
+	authorPhotoUrl: null,
+	hookHeadline: "",
+	isbnCode: "978-1-958412-04-6",
+	imprintName: "SIGNS DIGITALL PRESS",
+	imprintLogo: "/digitally-logo.png",
+};
+
+export const COMPANY_IMPRINT = {
+	name: "SIGNS DIGITALL PRESS",
+	logo: "/digitally-logo.png",
+	tagline: "KDP & Bookstreo Edition"
+} as const;
