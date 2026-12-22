@@ -132,11 +132,11 @@ function paginateHtmlByDom(
 
 	const safeFirstHeight = Math.max(
 		lineHeightPx * 2,
-		firstPageContentHeight - lineHeightPx * 0.55
+		firstPageContentHeight - lineHeightPx * 1.5
 	);
 	const safeOtherHeight = Math.max(
 		lineHeightPx * 2,
-		otherPageContentHeight - lineHeightPx * 0.55
+		otherPageContentHeight - lineHeightPx * 1.5
 	);
 
 	if(hasDropCap){
@@ -2975,7 +2975,7 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 					clearSelectedTable();
 					clearSelectedImage();
 				}}
-				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-3 sm:p-8 bg-slate-200/75"
+				className="relative flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain p-3 pb-16 sm:p-8 bg-slate-200/75"
 			>
 				{selectedImage && (
 					<div
@@ -3102,7 +3102,7 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 						transform: `scale(${zoom / 100})`,
 						transformOrigin: "top center",
 					}}
-					className="flex flex-col items-center gap-7 pb-16"
+					className="flex flex-col items-center gap-7 pb-32"
 					>
 					{pages.map((pageHtml, idx) => {
 						const pageNumber = (chapter.pageStart || 1) + idx;

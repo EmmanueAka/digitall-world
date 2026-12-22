@@ -1,88 +1,307 @@
 "use client";
 
-import React from "react";
-import { Chapter, CoverThemeKey, TrimSize } from "./types";
+import React, { useMemo } from "react";
+import { ArrowLeft, BookOpen, Eye, Layers } from "lucide-react";
+import {
+	Chapter,
+	COMPANY_IMPRINT,
+	COVER_BACKGROUND_PRESETS,
+	CoverDesignState,
+	CoverThemeKey,
+	HeadingStyleKey,
+	JACKET_COLOR_PRESETS,
+	PageLayoutConfig,
+	PaperStock,
+	TrimSize,
+} from "./types";
 
 interface ReaderPreviewProps {
 	bookTitle: string;
+	subtitle?: string;
 	authorName: string;
+	authorBio?: string;
 	backBlurb: string;
 	retailPrice: string;
 	estimatedPages: number;
 	trimSize: TrimSize;
+	paperStock?: PaperStock;
+	lineSpacing?: number;
+	dropCapsEnabled?: boolean;
+	headingStyle?: HeadingStyleKey;
+	pageLayout?: PageLayoutConfig;
 	coverTheme: CoverThemeKey | string;
+	coverBackground?: string;
+	coverDesign?: CoverDesignState;
 	activeChapter: Chapter;
 	onReturnToEditor: () => void;
 }
 
 export default function ReaderPreview({
 	                                      bookTitle,
+	                                      subtitle = "",
 	                                      authorName,
+	                                      authorBio = "",
 	                                      backBlurb,
 	                                      retailPrice,
 	                                      estimatedPages,
 	                                      trimSize,
+	                                      paperStock = "60# Cream",
+	                                      lineSpacing = 1.62,
+	                                      dropCapsEnabled = true,
+	                                      headingStyle = "classic-serif",
+	                                      pageLayout,
 	                                      coverTheme,
+	                                      coverBackground = "none",
+	                                      coverDesign,
 	                                      activeChapter,
 	                                      onReturnToEditor,
                                       }: ReaderPreviewProps) {
-	const bgClassMap: Record<string, string> = {
-		"navy-amber": "bg-[#0a3d62]",
-		"emerald-gold": "bg-emerald-950",
-		obsidian: "bg-slate-900",
-		"royal-burgundy": "bg-[#581324]",
-		"terracotta-sand": "bg-[#c94624]",
+	const activePreset =
+		JACKET_COLOR_PRESETS.find((p) => p.key === coverTheme) || JACKET_COLOR_PRESETS[0];
+
+	const activeBgPreset =
+		COVER_BACKGROUND_PRESETS.find((b) => b.key === coverBackground) ||
+		COVER_BACKGROUND_PRESETS[0];
+
+	const displayTitle = coverDesign?.titleOverride ?? bookTitle;
+	const displaySubtitle = coverDesign?.subtitleOverride ?? subtitle;
+	const displayAuthor = coverDesign?.authorOverride ?? authorName;
+	const frontBgImage = coverDesign?.customFrontBgUrl || activeBgPreset.frontImageUrl;
+	const backBgImage = coverDesign?.customBackBgUrl || activeBgPreset.backImageUrl;
+	const zones = coverDesign?.zonesOverrides || {};
+
+	const formattedChapterHtml = useMemo(() => {
+		const raw = activeChapter?.content || "";
+		if (!raw.trim()) return "<p>No content in this chapter yet.</p>";
+		if (/<[a-z][\s\S]*>/i.test(raw)) {
+			return raw;
+		}
+		return raw
+			.split(/\n{2,}/)
+			.map((para) => `<p>${para.replace(/\n/g, "<br />")}</p>`)
+			.join("");
+	}, [activeChapter?.content]);
+
+	const isCreamPaper = paperStock === "60# Cream";
+	const paperBgClass = isCreamPaper ? "bg-[#fbf8f1]" : "bg-white";
+
+	const headingClassMap: Record<HeadingStyleKey, string> = {
+		"classic-serif": "font-serif text-2xl font-bold tracking-tight text-slate-900 mb-4",
+		"modern-editorial":
+			"font-sans text-2xl font-extrabold uppercase tracking-wide border-l-4 border-[#0a3d62] pl-3 text-slate-900 mb-4",
+		"minimal-centered":
+			"font-serif text-xl font-semibold uppercase tracking-[0.2em] text-center text-slate-800 mb-5",
+		"ornamental-chapter":
+			"font-serif text-2xl font-bold text-center border-y border-amber-700/30 py-2.5 text-slate-900 mb-5",
+		"dramatic-act-scene":
+			"font-mono text-xl font-bold uppercase tracking-[0.24em] text-center text-slate-900 mb-5",
 	};
 
-	const activeBgClass = bgClassMap[coverTheme] ?? "bg-[#0a3d62]";
-
+	const headerLeftText = pageLayout?.headerLeft?.trim() || activeChapter.title;
+	const headerRightText = pageLayout?.headerRight?.trim() || displayTitle;
 	return (
-		<div className="flex flex-col flex-1 min-w-0">
-			{/* Toolbar */}
-			<div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-				<span className="text-slate-600 font-medium">Bookstore Listing & Reader Proof Mode</span>
+		<div className="flex flex-col flex-1 min-w-0 bg-slate-100/80">
+			{/* Top Proof Toolbar */}
+			<div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sticky top-0 z-20">
+				<div className="flex items-center gap-2 text-slate-700 font-medium">
+					<Eye className="w-4 h-4 text-[#0a3d62]" />
+					<span>Bookstore Listing &amp; Typeset Proof Mode</span>
+					<span className="hidden sm:inline text-slate-400">•</span>
+					<span className="hidden sm:inline text-slate-500">
+						{trimSize} • {paperStock}
+					</span>
+				</div>
 				<button
 					type="button"
 					onClick={onReturnToEditor}
-					className="text-[#0a3d62] font-medium hover:underline"
+					className="inline-flex items-center gap-1.5 text-[#0a3d62] font-semibold hover:underline cursor-pointer"
 				>
+					<ArrowLeft className="w-3.5 h-3.5" />
 					Return to Editor
 				</button>
 			</div>
 
-			{/* Preview Card */}
-			<div className="flex-1 p-3 sm:p-6 md:p-10 overflow-y-auto flex justify-center items-start">
-				<div className="w-full max-w-[740px] bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-8 flex flex-col gap-6">
-					<div className="flex flex-col sm:flex-row gap-6 items-start pb-6 border-b border-slate-200">
-						<div
-							className={`w-40 h-56 rounded-lg shadow-md ${activeBgClass} text-white p-4 flex flex-col justify-between shrink-0`}
-						>
-							<p className="text-sm font-bold uppercase leading-snug">{bookTitle}</p>
-							<p className="text-xs text-amber-300">{authorName}</p>
+			{/* Main Proof Container */}
+			<div className="flex-1 p-3 sm:p-6 md:p-8 overflow-y-auto flex flex-col items-center gap-8">
+				{/* 1. Bookstore Listing + Exact Front & Back Cover Proof */}
+				<div className="w-full max-w-[860px] bg-white border border-slate-200 rounded-xl shadow-xs p-5 sm:p-8 flex flex-col gap-6">
+					<div className="flex flex-col lg:flex-row gap-6 items-start">
+						{/* Front & Back Cover Mini-Spread */}
+						<div className="flex items-stretch gap-3 shrink-0 mx-auto lg:mx-0">
+							{/* Front Cover */}
+							<div
+								style={{ background: activePreset.frontBg }}
+								className="relative w-40 sm:w-44 h-60 shadow-lg overflow-hidden flex flex-col justify-between p-4 text-center ring-1 ring-black/15"
+							>
+								{activeBgPreset.fallbackGradient &&
+									activeBgPreset.fallbackGradient !== "none" && (
+										<div
+											style={{ background: activeBgPreset.fallbackGradient }}
+											className="absolute inset-0 z-0 pointer-events-none"
+										/>
+									)}
+								{frontBgImage && (
+									<img
+										src={frontBgImage}
+										alt={displayTitle}
+										onError={(e) => {
+											e.currentTarget.style.display = "none";
+										}}
+										className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+									/>
+								)}
+								<div className="relative z-10 my-auto">
+									<p
+										style={{
+											color: zones.frontTitleColor || activePreset.titleHex,
+											fontFamily: zones.frontTitleFont
+												? `'${zones.frontTitleFont}', serif`
+												: undefined,
+										}}
+										className="text-sm font-extrabold uppercase leading-snug tracking-wide drop-shadow"
+									>
+										{displayTitle}
+									</p>
+									{displaySubtitle && (
+										<p
+											style={{
+												color: zones.frontSubtitleColor || activePreset.accentHex,
+											}}
+											className="text-[10px] mt-1 line-clamp-2 drop-shadow"
+										>
+											{displaySubtitle}
+										</p>
+									)}
+								</div>
+								<p
+									style={{
+										color: zones.frontAuthorColor || activePreset.titleHex,
+									}}
+									className="relative z-10 text-[10px] font-bold uppercase tracking-widest drop-shadow"
+								>
+									{displayAuthor}
+								</p>
+							</div>
+
+							{/* Back Cover */}
+							<div
+								style={{
+									background: activePreset.frontBg,
+									color: zones.backTextColor || activePreset.backTextHex,
+								}}
+								className="relative w-40 sm:w-44 h-60 shadow-lg overflow-hidden flex flex-col justify-between p-3.5 ring-1 ring-black/15"
+							>
+								{activeBgPreset.fallbackGradient &&
+									activeBgPreset.fallbackGradient !== "none" && (
+										<div
+											style={{ background: activeBgPreset.fallbackGradient }}
+											className="absolute inset-0 z-0 pointer-events-none"
+										/>
+									)}
+								{backBgImage && (
+									<img
+										src={backBgImage}
+										alt="Back Cover Proof"
+										onError={(e) => {
+											e.currentTarget.style.display = "none";
+										}}
+										className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+									/>
+								)}
+								<p className="relative z-10 text-[8.5px] leading-relaxed font-serif line-clamp-7">
+									{backBlurb}
+								</p>
+								<div className="relative z-10 pt-1.5 border-t border-current/20 flex items-center justify-between gap-1">
+									<div className="flex items-center gap-1 min-w-0">
+										<img
+											src={COMPANY_IMPRINT.logo}
+											alt={COMPANY_IMPRINT.name}
+											onError={(e) => {
+												e.currentTarget.style.display = "none";
+											}}
+											className="w-4 h-4 object-contain bg-white rounded-2xs p-0.5 shrink-0"
+										/>
+										<span className="text-[6.5px] font-bold uppercase truncate">
+											{COMPANY_IMPRINT.name}
+										</span>
+									</div>
+									<span className="bg-white text-slate-900 text-[6.5px] font-mono font-bold px-1 py-0.5 rounded-2xs shrink-0">
+										${retailPrice}
+									</span>
+								</div>
+							</div>
 						</div>
-						<div className="flex flex-col gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#0a3d62]">
-                Bookstore Listing Preview
-              </span>
-							<h2 className="text-2xl font-bold text-slate-900">{bookTitle}</h2>
-							<p className="text-sm text-slate-600">By {authorName}</p>
-							<p className="text-sm text-slate-700 leading-relaxed mt-1">{backBlurb}</p>
-							<div className="flex items-center gap-3 mt-3">
-								<span className="text-lg font-bold text-[#0a3d62]">${retailPrice}</span>
+						{/* Bookstore Metadata Summary */}
+						<div className="flex flex-col gap-2 flex-1">
+							<span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0a3d62]">
+								<BookOpen className="w-3.5 h-3.5" />
+								Bookstore Listing &amp; Jacket Proof
+							</span>
+							<h2 className="text-2xl font-bold text-slate-900">{displayTitle}</h2>
+							{displaySubtitle && (
+								<p className="text-sm font-medium text-slate-500">{displaySubtitle}</p>
+							)}
+							<p className="text-sm text-slate-700 font-medium">By {displayAuthor}</p>
+							<p className="text-sm text-slate-600 leading-relaxed mt-1 whitespace-pre-line">
+								{backBlurb}
+							</p>
+							{authorBio && (
+								<p className="text-xs text-slate-500 italic mt-1">
+									About the Author: {authorBio}
+								</p>
+							)}
+							<div className="flex flex-wrap items-center gap-3 mt-3 pt-3 border-t border-slate-100">
+								<span className="text-xl font-bold text-[#0a3d62]">${retailPrice}</span>
 								<span className="text-xs text-slate-500">
-                  • {estimatedPages} pages • {trimSize} Paperback & eBook
-                </span>
+									• {estimatedPages} pages • {trimSize} • {paperStock}
+								</span>
 							</div>
 						</div>
 					</div>
+				</div>
+				{/* 2. Exact Formatted Interior Page Proof */}
+				<div className="w-full max-w-[680px] flex flex-col gap-2">
+					<div className="flex items-center justify-between px-1 text-xs text-slate-500">
+						<span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+							<Layers className="w-3.5 h-3.5 text-[#0a3d62]" />
+							Formatted Interior Proof — {activeChapter.title}
+						</span>
+						<span>Line Spacing: {lineSpacing}×</span>
+					</div>
 
-					<div className="flex flex-col gap-3">
-						<h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-							Sample Excerpt — {activeChapter.title}
-						</h3>
-						<p className="font-serif text-base text-slate-800 leading-relaxed whitespace-pre-line">
-							{activeChapter.content}
-						</p>
+					<div
+						className={`${paperBgClass} border border-slate-300/90 shadow-xl px-8 sm:px-14 py-10 sm:py-12 min-h-[720px] flex flex-col justify-between transition-colors`}
+					>
+						{/* Running Header */}
+						<div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-slate-400 border-b border-slate-200/70 pb-2 mb-8">
+							<span className="truncate max-w-[48%]">{headerLeftText}</span>
+							<span className="truncate max-w-[48%]">{headerRightText}</span>
+						</div>
+
+						{/* Chapter Title + Rendered HTML Body */}
+						<div className="flex-1">
+							<h2 className={headingClassMap[headingStyle]}>{activeChapter.title}</h2>
+
+							<div
+								style={{ lineHeight: lineSpacing }}
+								className={`font-serif text-[15.5px] text-slate-800 space-y-4 [&_p]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:mt-6 [&_h1]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mt-5 [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-400 [&_blockquote]:pl-4 [&_blockquote]:italic [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-2 [&_th]:border [&_th]:border-slate-300 [&_th]:p-2 [&_th]:bg-slate-100 [&_img]:max-w-full [&_img]:mx-auto [&_img]:my-4 ${
+									dropCapsEnabled
+										? "[&>p:first-of-type::first-letter]:float-left [&>p:first-of-type::first-letter]:text-5xl [&>p:first-of-type::first-letter]:font-bold [&>p:first-of-type::first-letter]:leading-[0.82] [&>p:first-of-type::first-letter]:pr-2.5 [&>p:first-of-type::first-letter]:pt-1 [&>p:first-of-type::first-letter]:text-[#0a3d62]"
+										: ""
+								}`}
+								dangerouslySetInnerHTML={{ __html: formattedChapterHtml }}
+							/>
+						</div>
+
+						{/* Running Footer & Page Number */}
+						<div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 pt-3 mt-10">
+							<span>{pageLayout?.footerText || ""}</span>
+							{pageLayout?.showPageNumbers !== false && (
+								<span className="font-serif font-semibold text-slate-600">
+									{activeChapter.pageStart || 1}
+								</span>
+							)}
+						</div>
 					</div>
 				</div>
 			</div>

@@ -62,11 +62,15 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				workspaceMode={studio.workspaceMode}
 				onSelectWorkspace={(mode, tab) => {
 					studio.setWorkspaceMode(mode);
+					setIsDesktopInspectorOpen(true);
+					setMobilePanel("inspector")
 					if (tab) {
 						studio.setInspectorTab(tab)
 						setIsDesktopInspectorOpen(true);
 						setMobilePanel("inspector")
-					};
+					}else {
+						setMobilePanel(mode === "edit" ? "editor" : mode)
+					}
 				}}
 				onUploadClick={openFilePicker}
 				onRunAIScan={() => {
@@ -200,20 +204,33 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					)}
 
 					{studio.workspaceMode === "preview" && (
-						<div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+						<div className="flex-1 h-full min-h-0 overflow-x-auto">
 							<ReaderPreview
 								bookTitle={studio.bookTitle}
+								subtitle={studio.subtitle}
 								authorName={studio.authorName}
+								authorBio={studio.authorBio}
 								backBlurb={studio.backBlurb}
 								retailPrice={studio.retailPrice}
 								estimatedPages={studio.estimatedPages}
 								trimSize={studio.trimSize}
+								paperStock={studio.paperStock}
+								lineSpacing={studio.lineSpacing}
+								dropCapsEnabled={studio.dropCapsEnabled}
+								headingStyle={studio.headingStyle}
+								pageLayout={studio.pageLayout}
 								coverTheme={studio.coverTheme}
+								coverBackground={studio.coverBackground}
+								coverDesign={studio.coverDesign}
 								activeChapter={studio.activeChapter}
-								onReturnToEditor={() => studio.setWorkspaceMode("edit")}
+								onReturnToEditor={() => {
+									studio.setWorkspaceMode("edit");
+									setMobilePanel("editor");
+								}}
 							/>
 						</div>
 					)}
+
 				</section>
 
 				{/* Right Inspector */}
