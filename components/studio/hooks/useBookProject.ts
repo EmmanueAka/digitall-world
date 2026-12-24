@@ -25,6 +25,7 @@ import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
 import {detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
+import { exportBookAsEpub, exportBookAsPdf, exportBookAsWordDoc} from "@/utils/bookExporter";
 
 export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
@@ -42,6 +43,7 @@ export function useBookProject(projectId: string) {
 	const [dropCapsEnabled, setDropCapsEnabled] = useState(true);
 	const [trimSize, setTrimSize] = useState<TrimSize>('6" × 9"');
 	const [paperStock, setPaperStock] = useState<PaperStock>("60# Cream");
+
 
 	const [lineSpacing, setLineSpacing] = useState<number>(1.62)
 
@@ -594,20 +596,27 @@ export function useBookProject(projectId: string) {
 
 
 
-	const handleDownloadFile = (format: "PDF" | "EPUB" | "TXT") => {
-		const compiled = chapters
-			.map((ch) => `=== ${ch.title} ===\n\n${ch.content}`)
-			.join("\n\n----------------------------------------\n\n");
+	const handleDownloadFile = async (format: "pdf" | "epub" | "docx") => {
+		const payload = {
+			bookTitle,
+			subtitle,
+			authorName,
+			backBlurb,
+			trimSize,
+			lineSpacing,
+			dropCapsEnabled,
+			pageLayout,
+			coverDesign,
+			chapters,
+		};
 
-		const blob = new Blob([`${bookTitle.toUpperCase()}\nby ${authorName}\n\n${compiled}`], {
-			type: "text/plain;charset=utf-8",
-		});
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement("a");
-		link.href = url;
-		link.download = `${bookTitle.toLowerCase().replace(/\s+/g, "_")}_${projectId}.${format.toLowerCase()}`;
-		link.click();
-		URL.revokeObjectURL(url);
+		if (format === "pdf") {
+			await exportBookAsPdf(payload);
+		} else if (format === "epub") {
+			await exportBookAsEpub(payload);
+		} else {
+			await exportBookAsWordDoc(payload);
+		}
 	};
 
 	const handleUpdatePageLayout = (updates: Partial<PageLayoutConfig>) =>{
