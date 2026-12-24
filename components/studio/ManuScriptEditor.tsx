@@ -108,6 +108,12 @@ function paginateHtmlByDom(
 	if (!htmlContent || !htmlContent.trim()) return [""];
 
 	const measurer = document.createElement("div");
+
+	measurer.className = `text-slate-800 whitespace-pre-wrap break-words text-justify [&_p]:mb-2.5 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 ${
+		hasDropCap
+			? "first-letter:text-4xl first-letter:font-bold first-letter:mr-1"
+			: ""
+	}`;
 	measurer.style.cssText = `
 		position: fixed;
 		top: -99999px;
@@ -132,17 +138,12 @@ function paginateHtmlByDom(
 
 	const safeFirstHeight = Math.max(
 		lineHeightPx * 2,
-		firstPageContentHeight - lineHeightPx * 1.5
+		firstPageContentHeight - lineHeightPx * 1.25
 	);
 	const safeOtherHeight = Math.max(
 		lineHeightPx * 2,
-		otherPageContentHeight - lineHeightPx * 1.5
+		otherPageContentHeight - lineHeightPx * 1.25
 	);
-
-	if(hasDropCap){
-		measurer.className = "first-letter:text-4xl first-letter:font-bold first-letter:mr-1";
-	}
-
 
 	const pages: string[] = [];
 	let currentPageLimit = safeFirstHeight;
@@ -151,9 +152,14 @@ function paginateHtmlByDom(
 	const finalizePage = () => {
 		pages.push(measurer.innerHTML);
 		measurer.innerHTML = "";
-		measurer.className = "";
+		measurer.classList.remove(
+			"first-letter:text-4xl",
+			"first-letter:font-bold",
+			"first-letter:mr-1"
+		);
 		currentPageLimit = safeOtherHeight;
 		clonedNodes = new WeakMap<Node, HTMLElement>();
+
 	};
 
 	const measureHeight = () => measurer.getBoundingClientRect().height;
@@ -395,12 +401,14 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 		underline: boolean;
 		strikeThrough: boolean;
 		listType: "ul" | "ol" | null;
+		align: "left" | "center" | "right" | "justify";
 	}>({
 		bold: false,
 		italic: false,
 		underline: false,
 		strikeThrough: false,
 		listType: null,
+		align: "justify"
 	})
 
 	const reflowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -426,7 +434,6 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 	const [showHeaderFooterBar, setShowHeaderFooterBar] = useState(false)
 
 	const selectedImgElRef = useRef<HTMLImageElement | null>(null);
-	const [textAlign, setTextAlign] = useState<"left" | "center" | "right" | "justify">("justify");
 	const [isTableMenuOpen, setIsTableMenuOpen] = useState(false);
 	const [tableHover, setTableHover] = useState<{rows: number; cols: number}>({rows: 3, cols: 3,})
 		const [selectedTable, setSelectedTable] = useState<{pageIdx: number; top: number; left: number} | null>(null)
@@ -888,6 +895,19 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 		const anchor = node ?? window.getSelection()?.anchorNode ?? null;
 		const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement;
 		const listParent = el?.closest("ul, ol");
+		const block = el?.closest("p, h1, h2, h3, h4, blockquote, li, div") as HTMLElement | null;
+
+		let align: "left" | "center" | "right" | "justify" = "justify";
+
+		if (block){
+			const rawAlign = (
+				block.style.textAlign || window.getComputedStyle(block).textAlign || ""
+			).toLowerCase();
+			if(rawAlign === "left" || rawAlign === "start") align = "left";
+			else if (rawAlign === "center") align = "center";
+			else if (rawAlign === "right" || rawAlign === "end") align = "right";
+			else if (rawAlign === "justify") align = "justify"
+		}
 
 		setActiveFormats({
 			bold: document.queryCommandState("bold"),
@@ -895,6 +915,7 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 			underline: document.queryCommandState("underline"),
 			strikeThrough: document.queryCommandState("strikeThrough"),
 			listType: listParent?.tagName === "UL" ? "ul" : listParent?.tagName === "OL" ? "ol" : null,
+			align,
 		})
 	}
 
@@ -906,7 +927,7 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 		el.focus({ preventScroll: true });
 
 		const mediaAttr = mediaId ? `data-media-id="${mediaId}"` : "";
-		const imgHtml = `<figure style="margin: 12px 0; text-align: center;"><img ${mediaAttr} src="${dataUrl}" alt="${altText}" style="max-width: 100%; max-height: 220px; height: auto; border-radius: 4px; display: inline-block;" /></figure><p><br></p>`;
+		const imgHtml = `<figure style="margin: 12px 0; text-align: center;"><img ${mediaAttr} src="${dataUrl}" alt="${altText}" style="max-width: 100%; max-height: 260px; width: auto; height: auto; object-fit: contain; border-radius: 4px; display: inline-block;" /></figure><p><br></p>`;
 		document.execCommand("insertHTML", false, imgHtml);
 		handlePageHtmlChange(pageIdx, el.innerHTML);
 	};
@@ -1261,8 +1282,14 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 		if (!selectedImage || !el) return;
 		const { pageIdx } = selectedImage;
 
+		const maxPageImgHeight = Math.max(320, nextPagesBodyHeight -24)
+
 		el.style.width = widthPercent;
-		el.style.maxHeight = widthPercent === "100%" ? "320px" : "220px";
+		el.style.height="auto";
+		el.style.objectFit = "contain";
+		el.style.maxHeight =
+			widthPercent === "100%" ? `${maxPageImgHeight}px` : widthPercent === "60%"
+		? `${Math.round(maxPageImgHeight * 0.65)}px` : "220px";
 
 		const pageEl = pageRefs.current[pageIdx];
 		if (pageEl) {
@@ -1405,11 +1432,12 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 				const reflowedTail = paginateHtmlByDom(
 					tailHtml,
 					printableWidth,
-					nextPagesBodyHeight,
+					startIdx === 0 ? page1BodyHeight : nextPagesBodyHeight,
 					nextPagesBodyHeight,
 					BASE_FONT_SIZE,
 					computedLineHeight,
-					textAlign
+					"justify",
+					startIdx === 0 && dropCapsEnabled
 				);
 				return [...untouchedPrefix, ...reflowedTail];
 			}
@@ -1421,7 +1449,7 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 			nextPagesBodyHeight,
 			BASE_FONT_SIZE,
 			computedLineHeight,
-			textAlign,
+			"justify",
 			dropCapsEnabled
 		);
 			return currentPages.length === nextPages.length &&
@@ -1436,7 +1464,6 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 		nextPagesBodyHeight,
 		computedLineHeight,
 		dropCapsEnabled,
-		textAlign,
 	]);
 
 	useEffect(() => {
@@ -1586,64 +1613,74 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 			}
 		}, [pages, restoreGlobalCaretOffset, restoreGlobalSelection]);
 
-		const applyRichFormat = (command: RichCommand) => {
-			if (formatTarget === "body") {
-				captureSelection(activePageIdxRef.current);
-			}
-			const selectedRange = crossPageSelectionRef.current;
-			const selection = window.getSelection();
+			const applyRichFormat = (command: RichCommand) => {
+				if (formatTarget === "body") {
+					captureSelection(activePageIdxRef.current);
+				}
+				const selectedRange = crossPageSelectionRef.current;
+				const selection = window.getSelection();
 
-			if (selectedRange && selectedRange.startOffset !== selectedRange.endOffset && selection) {
-				let pageStartOffset = 0;
-				pageRefs.current.forEach((element) => {
-					if (!element) return;
-					const pageEndOffset = pageStartOffset + (element.textContent?.length ?? 0);
-					const localStart = Math.max(0, selectedRange.startOffset - pageStartOffset);
-					const localEnd = Math.min(pageEndOffset, selectedRange.endOffset) - pageStartOffset;
-					if (localEnd > localStart) {
-						const start = getPositionWithinPage(element, localStart);
-						const end = getPositionWithinPage(element, localEnd);
-						const range = document.createRange();
-						element.focus({ preventScroll: true });
-						range.setStart(start.node, start.offset);
-						range.setEnd(end.node, end.offset);
-						selection.removeAllRanges();
-						selection.addRange(range);
-						document.execCommand(command, false);
+				if (selectedRange && selectedRange.startOffset !== selectedRange.endOffset && selection) {
+					let pageStartOffset = 0;
+					pageRefs.current.forEach((element) => {
+						if (!element) return;
+						const pageEndOffset = pageStartOffset + (element.textContent?.length ?? 0);
+						const localStart = Math.max(0, selectedRange.startOffset - pageStartOffset);
+						const localEnd = Math.min(pageEndOffset, selectedRange.endOffset) - pageStartOffset;
+						if (localEnd > localStart) {
+							const start = getPositionWithinPage(element, localStart);
+							const end = getPositionWithinPage(element, localEnd);
+							const range = document.createRange();
+							element.focus({ preventScroll: true });
+							range.setStart(start.node, start.offset);
+							range.setEnd(end.node, end.offset);
+							selection.removeAllRanges();
+							selection.addRange(range);
+							document.execCommand(command, false);
+						}
+						pageStartOffset = pageEndOffset;
+					});
+					syncActiveFormats();
+					pendingGlobalRangeRef.current = selectedRange;
+					pendingCaretOffsetRef.current = null;
+					pendingContentRef.current = pageRefs.current
+						.map((element) => element?.innerHTML ?? "")
+						.join("");
+					commitPendingContent();
+					return;
+				}
+
+				const pageIdx = activePageIdxRef.current;
+				const element = pageRefs.current[pageIdx];
+				if (!element) return;
+				element.focus({ preventScroll: true });
+
+				if (!element.innerHTML.trim()) {
+					element.innerHTML = "<p><br></p>";
+					const range = document.createRange();
+					range.selectNodeContents(element.firstChild!);
+					range.collapse(true);
+					selection?.removeAllRanges();
+					selection?.addRange(range);
+				}
+
+				if (command.startsWith("justify") && selection && selection.rangeCount > 0) {
+					const anchorNode = selection.anchorNode;
+					const anchorEl =
+						anchorNode instanceof HTMLElement ? anchorNode : anchorNode?.parentElement;
+					const block = anchorEl?.closest("p, h1, h2, h3, h4, blockquote, li, div");
+					if (!block || block === element) {
+						document.execCommand("formatBlock", false, "p");
 					}
-					pageStartOffset = pageEndOffset;
-				});
+				}
+
+				document.execCommand(command, false);
 				syncActiveFormats();
-				pendingGlobalRangeRef.current = selectedRange;
-				pendingCaretOffsetRef.current = null;
 				pendingContentRef.current = pageRefs.current
-					.map((element) => element?.innerHTML ?? "")
+					.map((page, idx) => (idx === pageIdx ? element.innerHTML : page?.innerHTML ?? ""))
 					.join("");
 				commitPendingContent();
-				return;
-			}
-
-			const pageIdx = activePageIdxRef.current;
-			const element = pageRefs.current[pageIdx];
-			if (!element) return;
-			element.focus({ preventScroll: true });
-
-			if (!element.innerHTML.trim()) {
-				element.innerHTML = "<p><br></p>";
-				const range = document.createRange();
-				range.selectNodeContents(element.firstChild!);
-				range.collapse(true);
-				selection?.removeAllRanges();
-				selection?.addRange(range);
-			}
-
-			document.execCommand(command, false);
-			syncActiveFormats();
-			pendingContentRef.current = pageRefs.current
-				.map((page, idx) => (idx === pageIdx ? element.innerHTML : page?.innerHTML ?? ""))
-				.join("");
-			commitPendingContent();
-		};
+			};
 
 			const toggleFirstLineIndent = (direction: "indent" | "outdent") => {
 				const pageIdx = activePageIdxRef.current;
@@ -2641,10 +2678,9 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 								e.preventDefault();
 								applyRichFormat("justifyLeft");
 							}}
-							onClick={() => setTextAlign("left")}
 							aria-label="Align Selection Left"
 							className={`p-1.5 rounded ${
-								textAlign === "left"
+								activeFormats.align === "left"
 									? "bg-[#f4fafe] text-[#0a3d62]"
 									: "text-slate-500 hover:bg-slate-100"
 							}`}
@@ -2657,10 +2693,9 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 								e.preventDefault();
 								applyRichFormat("justifyFull");
 							}}
-							onClick={() => setTextAlign("justify")}
 							aria-label="Justify Text"
 							className={`p-1.5 rounded ${
-								textAlign === "justify"
+								activeFormats.align === "justify"
 									? "bg-[#f4fafe] text-[#0a3d62]"
 									: "text-slate-500 hover:bg-slate-100"
 							}`}
@@ -2673,10 +2708,9 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 								e.preventDefault();
 								applyRichFormat("justifyCenter");
 							}}
-							onClick={() => setTextAlign("center")}
 							aria-label="Align Center"
 							className={`p-1.5 rounded ${
-								textAlign === "center"
+								activeFormats.align === "center"
 									? "bg-[#f4fafe] text-[#0a3d62]"
 									: "text-slate-500 hover:bg-slate-100"
 							}`}
@@ -2689,17 +2723,15 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 								e.preventDefault();
 								applyRichFormat("justifyRight");
 							}}
-							onClick={() => setTextAlign("right")}
 							aria-label="Align Right"
 							className={`p-1.5 rounded ${
-								textAlign === "right"
+								activeFormats.align === "right"
 									? "bg-[#f4fafe] text-[#0a3d62]"
 									: "text-slate-500 hover:bg-slate-100"
 							}`}
 						>
 							<AlignRight className="w-4 h-4" />
 						</button>
-
 					</div>
 
 					<span className="h-4 w-px bg-slate-200 mx-1" />
@@ -3267,11 +3299,9 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 												? "Begin typing or upload a manuscript..."
 												: ""
 										}
-										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_p]:mb-2.5 ${
+										className={`w-full overflow-hidden outline-none text-slate-800 whitespace-pre-wrap break-words text-justify empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_p]:mb-2.5 ${
 											INLINE_H1_STYLES[headingStyle]
-										} [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-800 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
-											ALIGN_CLASS_MAP[textAlign]
-										} ${
+										} [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-800 [&_h2]:mt-3 [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_li]:my-0.5 [&_blockquote]:ml-6 [&_blockquote]:pl-3 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_u]:underline [&_s]:line-through [&_strike]:line-through [&_img]:cursor-pointer [&_img]:object-contain [&_img]:h-auto [&_img]:transition-all hover:[&_img]:ring-2 hover:[&_img]:ring-[#0a3d62]/50 ${
 											isFirstPage && dropCapsEnabled
 												? "first-letter:text-4xl first-letter:font-bold first-letter:text-[#0a3d62] first-letter:mr-1"
 												: ""
