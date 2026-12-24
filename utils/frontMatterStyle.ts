@@ -58,7 +58,7 @@ export function detectFrontMatterType(
 }
 function getSectionWrapperCss(
 	type: FrontMatterSectionType,
-	design: FrontMatterDesignKey
+	design: string
 ): string {
 	const base = "box-sizing: border-box; width: 100%; ";
 
@@ -99,7 +99,7 @@ function getSectionWrapperCss(
 
 function getSectionHeadingCss(
 	type: FrontMatterSectionType,
-	design: FrontMatterDesignKey
+	design: string
 ): string {
 	if (type === "dedication") {
 		return "font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.22em; color: #94a3b8; margin-bottom: 16px; font-style: normal;";
