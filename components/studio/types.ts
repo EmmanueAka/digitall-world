@@ -626,6 +626,7 @@ export interface CoverDesignState {
 		backTextColor?: string;
 		backAccentColor?: string;
 		backTextBackdrop?: boolean;
+		hideTemplateArt?: boolean;
 	};
 	titleOverride: string | null;
 	subtitleOverride: string | null;
@@ -637,6 +638,7 @@ export interface CoverDesignState {
 	isbnCode: string;
 	imprintName: string;
 	imprintLogo: string;
+	overlayImages?: CoverOverlayImage[];
 }
 
 export const DEFAULT_COVER_DESIGN_STATE: CoverDesignState = {
@@ -652,6 +654,7 @@ export const DEFAULT_COVER_DESIGN_STATE: CoverDesignState = {
 	isbnCode: "978-1-958412-04-6",
 	imprintName: "SIGNS DIGITALL PRESS",
 	imprintLogo: "/digitally-logo.png",
+	overlayImages: []
 };
 
 export const COMPANY_IMPRINT = {
@@ -659,3 +662,16 @@ export const COMPANY_IMPRINT = {
 	logo: "/digitally-logo.png",
 	tagline: "KDP & Bookstreo Edition"
 } as const;
+
+export interface CoverOverlayImage {
+	id: string;
+	src: string;
+	originalSrc: string;
+	xPercent: number;
+	yPercent: number;
+	widthPx: number;
+	opacity: number;
+	edgeBlur: number;
+	bgTolerance: number;
+	targetSide: "front" | "back"
+}

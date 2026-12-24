@@ -22,6 +22,7 @@ export interface CoverTextZoneConfig {
 	backTextColor: string;
 	backAccentColor: string;
 	backTextBackdrop?: boolean;
+	hideTemplateArt?: boolean;
 }
 
 export interface BookCoverTemplate {

@@ -259,12 +259,12 @@ export function useBookProject(projectId: string) {
 					);
 					if (isMounted) setChapters(hydratedChapters);
 				}
-				if (typeof  saved.lineSpacing === "number") setLineSpacing(saved.lineSapcing)
+				if (typeof  saved.lineSpacing === "number") setLineSpacing(saved.lineSpacing)
 				if (saved.activeChapterId) setActiveChapterId(saved.activeChapterId);
 				if (typeof saved.dropCapsEnabled === "boolean") {
 					setDropCapsEnabled(saved.dropCapsEnabled);
 				}
-				if (saved.bindinType) setBindingType(saved.bindinType);
+				if (saved.bindingType) setBindingType(saved.bindingType);
 				if (saved.trimSize) setTrimSize(saved.trimSize);
 				if (saved.paperStock) setPaperStock(saved.paperStock);
 				if (saved.pageLayout) setPageLayout(saved.pageLayout);
@@ -358,6 +358,9 @@ export function useBookProject(projectId: string) {
 		activeChapterId,
 		dropCapsEnabled,
 		trimSize,
+		coverBackground,
+		spineDesign,
+		coverDesign,
 		paperStock,
 		pageLayout,
 		bindingType,
