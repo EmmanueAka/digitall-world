@@ -24,6 +24,7 @@ import {
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
+import {detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
 
 export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
@@ -131,29 +132,62 @@ export function useBookProject(projectId: string) {
 		const targetChapter = activeChapter;
 		if (!targetChapter) return;
 
-		// Remove any existing TOC block at the top of the document before recalculating
 		const cleanedHtml = targetChapter.content.replace(
-			/<section data-toc-block="true"[\s\S]*?<\/section>/i,
+			/<section data-toc-block="true"[\s\S]*?<\/section>(?:<div data-page-break="true"><\/div>)?/gi,
 			""
 		);
 
 		const parser = new DOMParser();
 		const doc = parser.parseFromString(`<div>${cleanedHtml}</div>`, "text/html");
-		const elements = Array.from(doc.body.firstElementChild?.children || []);
+		const root = doc.body.firstElementChild;
+		if (!root) return;
+
+		const elements = Array.from(root.children) as HTMLElement[];
+
+		// 1. Count front-matter pages so TOC sits right after them & chapter page numbers are exact
+		let frontMatterPageCount = 0;
+		let insertAfterNode: Element | null = null;
+
+		for (const el of elements) {
+			if (el.dataset?.frontMatter === "true") {
+				frontMatterPageCount += 1;
+				insertAfterNode = el;
+				if (
+					el.nextElementSibling &&
+					(el.nextElementSibling as HTMLElement).dataset?.pageBreak === "true"
+				) {
+					insertAfterNode = el.nextElementSibling;
+				}
+			}
+		}
 
 		const tocRows: string[] = [];
-		let currentPage = 2; // Page 1 is the Table of Contents; first <h1> starts on Page 2
+		// TOC occupies 1 page immediately after front matter; main chapters begin on the next page
+		let currentPage = frontMatterPageCount + 2;
 		let wordsOnPage = 0;
+		let passedFrontMatter = frontMatterPageCount === 0;
 
-		elements.forEach((el) => {
+		for (const el of elements) {
+			if (el.dataset?.frontMatter === "true") {
+				passedFrontMatter = false;
+				continue;
+			}
+			if (el.dataset?.pageBreak === "true") {
+				passedFrontMatter = true;
+				continue;
+			}
+
 			const tag = el.tagName;
 			const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-			if (!text) return;
+			if (!text) continue;
 
 			const isChapterHeading =
 				tag === "H1" ||
-				(el as HTMLElement).dataset?.chapterHeading === "true" ||
+				el.dataset?.chapterHeading === "true" ||
 				CHAPTER_PATTERN.test(text);
+
+			if (isChapterHeading) passedFrontMatter = true;
+			if (!passedFrontMatter) continue;
 
 			const isSubHeading =
 				!isChapterHeading &&
@@ -182,15 +216,29 @@ export function useBookProject(projectId: string) {
 				currentPage += Math.floor(wordsOnPage / 250);
 				wordsOnPage = wordsOnPage % 250;
 			}
-		});
+		}
 
-		const tocSection = `<section data-toc-block="true" style="margin-bottom:16px;"><h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;font-weight:700;">Table of Contents</h2>${tocRows.join("")}</section>`;
+		const tocEl = doc.createElement("section");
+		tocEl.setAttribute("data-toc-block", "true");
+		tocEl.style.cssText = "margin-bottom:16px;";
+		tocEl.innerHTML = `<h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;font-weight:700;">Table of Contents</h2>${tocRows.join("")}`;
+
+		const tocBreak = doc.createElement("div");
+		tocBreak.setAttribute("data-page-break", "true");
+
+		if (insertAfterNode && insertAfterNode.parentNode) {
+			insertAfterNode.after(tocEl, tocBreak);
+		} else {
+			root.prepend(tocEl, tocBreak);
+		}
 
 		handleUpdateChapter(targetChapter.id, {
-			content: `${tocSection}${cleanedHtml}`,
+			content: root.innerHTML,
 		});
 		setWorkspaceMode("edit");
 	};
+
+
 
 
 	useEffect(() => {
@@ -336,6 +384,10 @@ export function useBookProject(projectId: string) {
 			if (extractedText.trim().length > 0) {
 				const cleanTitle = file.name.replace(/\.[^/.]+$/, "");
 				const parsedChapters = splitIntoChapters(extractedText, cleanTitle);
+				parsedChapters[0].content = detectAndBeautifyFrontMatter(
+					parsedChapters[0].content,
+					"classic-literary"
+				);
 
 				setChapters(parsedChapters);
 				setBookTitle(cleanTitle);

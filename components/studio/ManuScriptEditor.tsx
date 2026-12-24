@@ -68,6 +68,7 @@ export interface ManuscriptEditorHandle {
 	insertDesignBlock: (
 		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
 	) => void;
+	insertFrontMatterBlock: (htmlSnippet: string) => void
 	scrollToText: (searchText: string, fallbackPage?: number) => void;
 }
 
@@ -309,6 +310,16 @@ function paginateHtmlByDom(
 				parent.appendChild(element.cloneNode(true));
 				return;
 			}
+		}
+
+		if (element.dataset?.frontMatter === "true" || element.dataset?.tocBlock === "true"){
+			if (pageHasContent()){
+				finalizePage();
+			}
+			const parent = getTargetParent(element.parentNode || sourceContainer);
+			parent.appendChild(element.cloneNode(true));
+			finalizePage();
+			return;
 		}
 
 
@@ -634,6 +645,25 @@ const restoreGlobalCaretOffset = useCallback((targetOffset: number) => {
 	};
 
 		React.useImperativeHandle(editorRef, () => ({
+			insertFrontMatterBlock: (htmlSnippet: string ) => {
+				const parser = new DOMParser();
+				const doc = parser.parseFromString(`<div>${chapter.content}</div>`, "text/html")
+				const root = doc.body.firstElementChild;
+				if(!root) return
+
+				const temp = doc.createElement("div");
+				temp.innerHTML = htmlSnippet;
+
+				const tocEl = root.querySelector("[data-toc-block='true']");
+				const firstChapterEl = root.querySelector("h1, [data-chapter-heading='true']");
+				const anchor = tocEl || firstChapterEl || root.firstChild;
+
+				Array.from(temp.childNodes).forEach((node) => {
+					if(anchor) root.insertBefore(node, anchor);
+					else root.appendChild(node);
+				});
+				pushHistoryAndUpdate(root.innerHTML);
+			},
 			insertDesignBlock: (blockType) => {
 				const pageIdx = activePageIdxRef.current;
 				const el = pageRefs.current[pageIdx];

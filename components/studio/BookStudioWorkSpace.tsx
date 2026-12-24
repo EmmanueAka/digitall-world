@@ -10,6 +10,7 @@ import ReaderPreview from "./StudioReaderPreview";
 import StudioInspector from "./StudioInspector";
 import PublishModal from "./PublishModal";
 import { PanelRightOpen } from 'lucide-react';
+import {buildFrontMatterSectionHtml, detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
 
 interface BookStudioWorkspaceProps {
 	projectId: string;
@@ -301,6 +302,53 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 							studio.setSpineDesign(spine);
 							studio.setWorkspaceMode("cover")
 						}}
+
+						onBeautifyFrontMatter={(design) => {
+							const updatedHtml = detectAndBeautifyFrontMatter(
+								studio.activeChapter.content,
+								design
+							);
+							studio.handleUpdateChapter(studio.activeChapter.id, {
+								content: updatedHtml,
+							});
+							studio.setWorkspaceMode("edit");
+							setMobilePanel("editor");
+						}}
+						onInsertFrontMatter={(type, design) => {
+							const htmlSnippet = buildFrontMatterSectionHtml(type, design, {
+								bookTitle: studio.bookTitle,
+								subtitle: studio.subtitle,
+								authorName: studio.authorName,
+							});
+
+							const parser = new DOMParser();
+							const doc = parser.parseFromString(
+								`<div>${studio.activeChapter.content || ""}</div>`,
+								"text/html"
+							);
+							const root = doc.body.firstElementChild;
+							if (!root) return;
+
+							const temp = doc.createElement("div");
+							temp.innerHTML = htmlSnippet;
+
+							const tocEl = root.querySelector("[data-toc-block='true']");
+							const firstChapterEl = root.querySelector("h1, [data-chapter-heading='true']");
+							const anchor = tocEl || firstChapterEl || root.firstChild;
+
+							Array.from(temp.childNodes).forEach((node) => {
+								if (anchor) root.insertBefore(node, anchor);
+								else root.appendChild(node);
+							});
+
+							studio.handleUpdateChapter(studio.activeChapter.id, {
+								content: root.innerHTML,
+							});
+							studio.setWorkspaceMode("edit");
+							setMobilePanel("editor");
+						}}
+
+
 
 					/>
 				</div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, {useState} from "react";
 import { BookOpen, LayoutTemplate, ListOrdered, Sparkles } from "lucide-react";
 import {
 	BOOK_INTERIOR_TEMPLATES,
@@ -12,6 +12,7 @@ import {
 	TrimSize,
 	TRIM_SIZE_OPTIONS, BINDING_OPTIONS,
 } from "../types";
+import {FrontMatterDesignKey, FRONT_MATTER_DESIGN_PRESETS, FrontMatterSectionType} from "@/utils/frontMatterStyle";
 
 interface TypographyPanelProps {
 	chapters: Chapter[];
@@ -25,6 +26,11 @@ interface TypographyPanelProps {
 	onHeadingStyleChange: (style: HeadingStyleKey) => void;
 	onApplyTemplate: (key: BookTemplateKey) => void;
 	onGenerateTOC: () => void;
+	onBeautifyFrontMatter?: (design: FrontMatterDesignKey) => void;
+	onInsertFrontMatter?: (
+		type: FrontMatterSectionType,
+		design: FrontMatterDesignKey
+	) => void;
 	onInsertBlock?: (
 		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
 	) => void;
@@ -81,9 +87,13 @@ export default function TypographyPanel({
 	                                        onHeadingStyleChange,
 	                                        onApplyTemplate,
 	                                        onGenerateTOC,
+	                                        onBeautifyFrontMatter,
+											onInsertFrontMatter,
 											onInsertBlock
                                         }: TypographyPanelProps) {
 	const hasTOC = chapters.some((c) => c.id === "toc-front-matter");
+
+	const [frontMatterDesign, setFrontMatterDesign] = React.useState<FrontMatterDesignKey>("classic-literary")
 
 	return (
 		<div className="p-4 flex flex-col gap-6 text-sm">
@@ -188,6 +198,67 @@ export default function TypographyPanel({
 				</div>
 			</section>
 
+			{/* Front Matter & Preliminaries */}
+			<section className="flex flex-col gap-2.5 pt-4 border-t border-slate-200">
+				<div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+					<BookOpen className="w-3.5 h-3.5 text-[#0a3d62]" />
+					<span>Front Matter &amp; Preliminaries</span>
+				</div>
+
+				<div className="grid grid-cols-2 gap-1.5">
+					{FRONT_MATTER_DESIGN_PRESETS.map((preset) => (
+						<button
+							key={preset.key}
+							type="button"
+							onClick={() => {
+								setFrontMatterDesign(preset.key);
+								onBeautifyFrontMatter?.(preset.key);
+							}}
+							className={`p-2 rounded-lg border text-left transition ${
+								frontMatterDesign === preset.key
+									? "bg-[#f4fafe] border-[#0a3d62] text-[#0a3d62]"
+									: "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+							}`}
+						>
+							<div className="text-[11px] font-semibold">{preset.name}</div>
+							<div className="text-[10px] text-slate-500 line-clamp-1">
+								{preset.tagline}
+							</div>
+						</button>
+					))}
+				</div>
+
+				<button
+					type="button"
+					onClick={() => onBeautifyFrontMatter?.(frontMatterDesign)}
+					className="w-full py-1.5 px-3 rounded-lg bg-[#f4fafe] hover:bg-sky-100/80 text-[#0a3d62] border border-sky-200 text-xs font-semibold transition flex items-center justify-center gap-1.5"
+				>
+					<Sparkles className="w-3.5 h-3.5 text-amber-500" />
+					Auto-Detect &amp; Beautify Front Pages
+				</button>
+
+				<div className="grid grid-cols-2 gap-1.5 text-xs">
+					{(
+						[
+							["title-page", "+ Title Page"],
+							["copyright", "+ Copyright"],
+							["dedication", "+ Dedication"],
+							["acknowledgments", "+ Acknowledgments"],
+							["foreword", "+ Foreword"],
+							["preface", "+ Preface"],
+						] as const
+					).map(([type, label]) => (
+						<button
+							key={type}
+							type="button"
+							onClick={() => onInsertFrontMatter?.(type, frontMatterDesign)}
+							className="p-2 rounded border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/60 text-left font-medium text-slate-700 transition"
+						>
+							{label}
+						</button>
+					))}
+				</div>
+			</section>
 			{/* 3. Table of Contents Generator */}
 			<section className="flex flex-col gap-2 pt-4 border-t border-slate-200">
 				<div className="flex items-center justify-between">

@@ -14,6 +14,7 @@ import {
 	PaperStock,
 	TrimSize,
 } from "./types";
+import { FrontMatterSectionType, FrontMatterDesignKey} from "@/utils/frontMatterStyle";
 import AIEditPanel from "./inspector/AIEditPanel";
 import TypographyPanel from "./inspector/TypographyPanel";
 import CoverStudioPanel from "./inspector/CoverStudioPanel";
@@ -41,6 +42,11 @@ interface StudioInspectorProps {
 	onHeadingStyleChange: (style: HeadingStyleKey) => void;
 	onApplyTemplate: (key: BookTemplateKey) => void;
 	onGenerateTOC: () => void;
+	onBeautifyFrontMatter?: (design: FrontMatterDesignKey) => void;
+	onInsertFrontMatter?: (
+		type: FrontMatterSectionType,
+		design: FrontMatterDesignKey
+	) => void;
 	// Cover props
 	coverTheme: CoverThemeKey;
 	coverBackground?: CoverBackgroundKey;
@@ -80,6 +86,8 @@ export default function StudioInspector({
 	                                        onBindingTypeChange,
 	                                        headingStyle,
 	                                        onHeadingStyleChange,
+											onBeautifyFrontMatter,
+											onInsertFrontMatter,
 	                                        onApplyTemplate,
 	                                        onGenerateTOC,
 	                                        coverTheme,
@@ -164,6 +172,8 @@ export default function StudioInspector({
 					onApplyTemplate={onApplyTemplate}
 					onGenerateTOC={onGenerateTOC}
 					onInsertBlock={onInsertBlock}
+					onBeautifyFrontMatter={onBeautifyFrontMatter}
+					onInsertFrontMatter={onInsertFrontMatter}
 				/>
 			)}
 
