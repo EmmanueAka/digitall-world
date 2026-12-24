@@ -410,7 +410,7 @@ export default function CoverDesigner({
 							transform: "translate(-50%, -50%)",
 							opacity: item.opacity,
 						}}
-						className={`absolute z-15 select-none cursor-move group ${
+						className={`absolute z-5 select-none cursor-move group ${
 							isSelected ? "ring-2 ring-amber-400 rounded-xs" : ""
 						}`}
 					>
@@ -487,7 +487,7 @@ export default function CoverDesigner({
 				{renderOverlayLayers("front")}
 
 				<div
-					className={`relative z-10 flex-1 flex flex-col ${alignJustifyClass} text-center`}
+					className={`relative z-20 flex-1 flex flex-col ${alignJustifyClass} text-center`}
 				>
 					<div
 						contentEditable
@@ -519,14 +519,14 @@ export default function CoverDesigner({
 							color: zones.frontSubtitleColor,
 							fontSize: `${zones.frontSubtitleSizePx}px`,
 						}}
-						className="w-full max-w-full break-words [overflow-wrap:anywhere] whitespace-pre-line font-medium mt-2 leading-snug outline-none focus:ring-1 focus:ring-white/60 rounded px-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] cursor-text empty:before:content-['Click_to_add_subtitle'] empty:before:opacity-50"
+						className="w-full max-w-full break-words [overflow-wrap:anywhere] whitespace-preline font-medium mt-2 leading-snug outline-none focus:ring-1 focus:ring-white/60 rounded px-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] cursor-text empty:before:content-['Click_to_add_subtitle'] empty:before:opacity-50"
 					>
 						{editableSubtitle}
 					</div>
 				</div>
 
 				<div
-					className={`relative w-full min-w-0 z-10 text-center ${
+					className={`relative w-full min-w-0 z-20 text-center ${
 						zones.frontAuthorAlign === "top" ? "order-first pb-2" : "pt-2"
 					}`}
 				>
@@ -691,7 +691,7 @@ export default function CoverDesigner({
 		</div>
 	);
 	return (
-		<div className="flex flex-col gap-5 p-4 sm:p-6 max-w-6xl mx-auto">
+		<div className="w-full min-w-0 flex flex-col gap-5 p-4 shrink-0 sm:p-6 max-w-6xl mx-auto">
 			<input
 				ref={frontBgInputRef}
 				type="file"
@@ -804,50 +804,51 @@ export default function CoverDesigner({
 				</div>
 			</div>
 
-			<div className="bg-slate-200/80 border border-slate-300/80 rounded-2xl p-5 sm:p-8 flex flex-col items-center justify-center overflow-x-auto">
-				{viewMode === "back-focus" &&
-					renderBackCover("w-[340px] sm:w-[390px]", "min-h-[540px] rounded-md")}
+			<div className="w-full min-w-0 bg-slate-200/80 border border-slate-300/80 rounded-2xl p-5 sm:p-8 overflow-x-auto">
+				<div className="w-max min-w-full flex justify-center">
+					{viewMode === "back-focus" &&
+						renderBackCover("w-[340px] sm:w-[390px]", "min-h-[540px] rounded-md")}
 
-				{viewMode === "wraparound" && (
-					<div className="flex flex-col gap-2">
-						<div className="flex justify-between text-[11px] font-medium text-slate-500 px-1">
-							<span>Back Cover ({trimSize})</span>
-							<span>Spine ({spineWidth}&quot;)</span>
-							<span>Front Cover ({trimSize})</span>
-						</div>
-						<div className="flex items-stretch rounded-lg overflow-hidden shadow-2xl border border-slate-400/50">
-							{renderBackCover("w-[310px] sm:w-[340px]", "min-h-[510px]")}
-
-							<div
-								style={spineAppearance.style}
-								className={`flex flex-col items-center justify-between py-6 px-1 relative shrink-0 transition-all duration-300 ${spineAppearance.className}`}
-							>
-								<span className="text-[8px] font-bold">
-									{spineAppearance.topBadge}
-								</span>
-								<div
-									style={{ writingMode: "vertical-rl" }}
-									className="rotate-180 text-[10px] font-extrabold tracking-[0.18em] uppercase truncate max-h-[340px]"
-								>
-									{editableTitle} •{" "}
-									<span className="opacity-80">{editableAuthor}</span>
-								</div>
-								<div className="rounded-full bg-black backdrop-blur-2xl">
-									<img
-										src={COMPANY_IMPRINT.logo}
-										alt={COMPANY_IMPRINT.name}
-										onError={(e) => {
-											e.currentTarget.style.display = "none";
-										}}
-										className="w-5 h-5 object-contain rounded-2xs p-0.5"
-									/>
-								</div>
+					{viewMode === "wraparound" && (
+						<div className="flex flex-col gap-2 shrink-0">
+							<div className="flex justify-between text-[11px] font-medium text-slate-500 px-1">
+								<span>Back Cover ({trimSize})</span>
+								<span>Spine ({spineWidth}&quot;)</span>
+								<span>Front Cover ({trimSize})</span>
 							</div>
+							<div className="flex items-stretch rounded-lg overflow-hidden shadow-2xl border border-slate-400/50 shrink-0">
+								{renderBackCover("w-[310px] sm:w-[340px] shrink-0", "min-h-[510px]")}
 
-							{renderFrontCover("w-[310px] sm:w-[340px]", "min-h-[510px]")}
+								<div
+									style={spineAppearance.style}
+									className={`flex flex-col items-center justify-between py-6 px-1 relative shrink-0 transition-all duration-300 ${spineAppearance.className}`}
+								>
+									<span className="text-[8px] font-bold">
+										{spineAppearance.topBadge}
+									</span>
+									<div
+										style={{ writingMode: "vertical-rl" }}
+										className="rotate-180 text-[10px] font-extrabold tracking-[0.18em] uppercase truncate max-h-[340px]"
+									>
+										{editableTitle} •{" "}
+										<span className="opacity-80">{editableAuthor}</span>
+									</div>
+									<div className="rounded-full bg-black backdrop-blur-2xl">
+										<img
+											src={COMPANY_IMPRINT.logo}
+											alt={COMPANY_IMPRINT.name}
+											onError={(e) => {
+												e.currentTarget.style.display = "none";
+											}}
+											className="w-5 h-5 object-contain rounded-2xs p-0.5"
+										/>
+									</div>
+								</div>
+
+								{renderFrontCover("w-[310px] sm:w-[340px] shrink-0", "min-h-[510px]")}
+							</div>
 						</div>
-					</div>
-				)}
+					)}
 				{viewMode === "3d-mockup" && (
 					<div
 						className={`w-full rounded-xl ${activeMockup.stageBgClass} py-10 px-4 sm:px-8 flex flex-col items-center justify-center gap-7 transition-colors duration-300`}
@@ -973,6 +974,7 @@ export default function CoverDesigner({
 						)}
 					</div>
 				)}
+			</div>
 			</div>
 			<div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 				<div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3">
@@ -1304,18 +1306,22 @@ export default function CoverDesigner({
 								{customBackBgUrl ? "Change Back Art" : "Back Plate"}
 							</button>
 						</div>
-						{(customFrontBgUrl || customBackBgUrl) && (
+						{(resolvedFrontBg || resolvedBackBg || customFrontBgUrl || customBackBgUrl) && (
 							<button
 								type="button"
 								onClick={() =>
 									onUpdateCoverDesign?.({
 										customFrontBgUrl: null,
 										customBackBgUrl: null,
+										zonesOverrides: {
+											...zonesOverrides,
+											hideTemplateArt: true,
+										},
 									})
 								}
 								className="self-end inline-flex items-center gap-1 text-[10px] text-rose-600 hover:underline"
 							>
-								<Trash2 className="w-3 h-3" /> Reset to Template Art
+								<Trash2 className="w-3 h-3" /> Remove Cover Art (Pure Color)
 							</button>
 						)}
 					</div>
