@@ -972,7 +972,6 @@ export default function CoverDesigner({
 					)}
 				</div>
 			</div>
-
 			<div className="w-full min-w-0 bg-slate-200/80 border border-slate-300/80 rounded-2xl p-5 sm:p-8 overflow-x-auto">
 				<div className="w-max min-w-full flex justify-center">
 					{viewMode === "back-focus" &&
@@ -985,10 +984,14 @@ export default function CoverDesigner({
 								<span>Spine ({spineWidth}&quot;)</span>
 								<span>Front Cover ({trimSize})</span>
 							</div>
-							<div className="flex items-stretch rounded-lg overflow-hidden shadow-2xl border border-slate-400/50 shrink-0">
+							<div
+								data-cover-spread="true"
+								className="flex items-stretch rounded-lg overflow-hidden shadow-2xl border border-slate-400/50 shrink-0"
+							>
 								{renderBackCover("w-[310px] sm:w-[340px] shrink-0", "min-h-[510px]")}
 
 								<div
+									data-cover-panel="spine"
 									style={spineAppearance.style}
 									className={`flex flex-col items-center justify-between py-6 px-1 relative shrink-0 transition-all duration-300 ${spineAppearance.className}`}
 								>
@@ -1018,6 +1021,7 @@ export default function CoverDesigner({
 							</div>
 						</div>
 					)}
+
 					{viewMode === "3d-mockup" && (
 						<div
 							className={`w-full rounded-xl ${activeMockup.stageBgClass} py-10 px-4 sm:px-8 flex flex-col items-center justify-center gap-7 transition-colors duration-300`}
@@ -1041,7 +1045,6 @@ export default function CoverDesigner({
 									);
 								})}
 							</div>
-
 							{activeMockup.isDuoSpread ? (
 								<div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8 py-2">
 									<div className="relative">
@@ -1248,7 +1251,6 @@ export default function CoverDesigner({
 										</div>
 									)}
 								</div>
-
 								{overlayImages.length > 0 && (
 									<div className="flex gap-2 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
 										{overlayImages.map((overlay) => {
@@ -1287,27 +1289,18 @@ export default function CoverDesigner({
 									<div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
 										<label className="flex flex-col gap-1">
 											<div className="flex justify-between text-[11px]">
-												<span className="font-semibold text-slate-700">
-													BG Removal Tolerance
-												</span>
-												<span className="tabular-nums text-slate-500">
-													{selectedOverlay.bgTolerance}
-												</span>
+												<span className="font-semibold text-slate-700">BG Removal Tolerance</span>
+												<span className="tabular-nums text-slate-500">{selectedOverlay.bgTolerance}</span>
 											</div>
 											<input
 												type="range"
 												min={5}
 												max={120}
 												value={selectedOverlay.bgTolerance}
-												onChange={(e) => {
-													const nextTol = Number(e.target.value);
-													updateOverlay(selectedOverlay.id, { bgTolerance: nextTol });
-												}}
+												onChange={(e) => updateOverlay(selectedOverlay.id, { bgTolerance: Number(e.target.value) })}
 												onPointerUp={(e) => {
 													if (selectedOverlay.src !== selectedOverlay.originalSrc) {
-														handleRemoveSelectedBg(
-															Number((e.target as HTMLInputElement).value)
-														);
+														handleRemoveSelectedBg(Number((e.target as HTMLInputElement).value));
 													}
 												}}
 												className="accent-amber-600"
@@ -1346,23 +1339,15 @@ export default function CoverDesigner({
 
 										<label className="flex flex-col gap-1">
 											<div className="flex justify-between text-[11px]">
-												<span className="font-semibold text-slate-700">
-													Size (Or Drag Corner)
-												</span>
-												<span className="tabular-nums text-slate-500">
-													{selectedOverlay.widthPx}px
-												</span>
+												<span className="font-semibold text-slate-700">Size (Or Drag Corner)</span>
+												<span className="tabular-nums text-slate-500">{selectedOverlay.widthPx}px</span>
 											</div>
 											<input
 												type="range"
 												min={40}
 												max={340}
 												value={selectedOverlay.widthPx}
-												onChange={(e) =>
-													updateOverlay(selectedOverlay.id, {
-														widthPx: Number(e.target.value),
-													})
-												}
+												onChange={(e) => updateOverlay(selectedOverlay.id, { widthPx: Number(e.target.value) })}
 												className="accent-[#0a3d62]"
 											/>
 										</label>
@@ -1370,43 +1355,29 @@ export default function CoverDesigner({
 										<label className="flex flex-col gap-1">
 											<div className="flex justify-between text-[11px]">
 												<span className="font-semibold text-slate-700">Opacity</span>
-												<span className="tabular-nums text-slate-500">
-													{Math.round(selectedOverlay.opacity * 100)}%
-												</span>
+												<span className="tabular-nums text-slate-500">{Math.round(selectedOverlay.opacity * 100)}%</span>
 											</div>
 											<input
 												type="range"
 												min={10}
 												max={100}
 												value={Math.round(selectedOverlay.opacity * 100)}
-												onChange={(e) =>
-													updateOverlay(selectedOverlay.id, {
-														opacity: Number(e.target.value) / 100,
-													})
-												}
+												onChange={(e) => updateOverlay(selectedOverlay.id, { opacity: Number(e.target.value) / 100 })}
 												className="accent-[#0a3d62]"
 											/>
 										</label>
 
 										<label className="flex flex-col gap-1">
 											<div className="flex justify-between text-[11px]">
-												<span className="font-semibold text-slate-700">
-													Edge Blur (Feather)
-												</span>
-												<span className="tabular-nums text-slate-500">
-													{selectedOverlay.edgeBlur}px
-												</span>
+												<span className="font-semibold text-slate-700">Edge Blur (Feather)</span>
+												<span className="tabular-nums text-slate-500">{selectedOverlay.edgeBlur}px</span>
 											</div>
 											<input
 												type="range"
 												min={0}
 												max={40}
 												value={selectedOverlay.edgeBlur}
-												onChange={(e) =>
-													updateOverlay(selectedOverlay.id, {
-														edgeBlur: Number(e.target.value),
-													})
-												}
+												onChange={(e) => updateOverlay(selectedOverlay.id, { edgeBlur: Number(e.target.value) })}
 												className="accent-[#0a3d62]"
 											/>
 										</label>
@@ -1420,9 +1391,7 @@ export default function CoverDesigner({
 													<button
 														key={side}
 														type="button"
-														onClick={() =>
-															updateOverlay(selectedOverlay.id, { targetSide: side })
-														}
+														onClick={() => updateOverlay(selectedOverlay.id, { targetSide: side })}
 														className={`px-3 py-1 rounded text-[11px] font-semibold capitalize border ${
 															selectedOverlay.targetSide === side
 																? "bg-[#0a3d62] text-white border-[#0a3d62]"
@@ -1438,8 +1407,7 @@ export default function CoverDesigner({
 								) : (
 									<p className="text-[11px] text-slate-500 flex items-center gap-1.5">
 										<Move className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-										Upload an image or click one on the cover to drag, resize its
-										corner handle, remove background, or feather edges.
+										Upload an image or click one on the cover to drag, resize its corner handle, remove background, or feather edges.
 									</p>
 								)}
 							</div>
@@ -1453,418 +1421,86 @@ export default function CoverDesigner({
 							</span>
 						</summary>
 						<div className="border-t border-slate-200 p-2.5">
-
-					<div className="flex flex-wrap gap-1.5">
-						{GENRE_FILTERS.map((genre) => (
-							<button
-								key={genre}
-								type="button"
-								onClick={() => setSelectedGenre(genre)}
-								className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
-									selectedGenre === genre
-										? "bg-[#0a3d62] text-white border-[#0a3d62]"
-										: "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-								}`}
-							>
-								{genre}
-							</button>
-						))}
-					</div>
-
-					<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-						{filteredTemplates.map((tpl) => {
-							const isSelected = tpl.key === selectedTemplateKey;
-							return (
-								<button
-									key={tpl.key}
-									type="button"
-									onClick={() => handleSelectTemplate(tpl.key)}
-									className={`text-left rounded-lg border p-3 transition flex items-start gap-3 ${
-										isSelected
-											? "border-[#0a3d62] bg-[#f4fafe]/70 ring-1 ring-[#0a3d62]"
-											: "border-slate-200 hover:border-slate-300 bg-white"
-									}`}
-								>
-									<div
-										style={{ backgroundColor: tpl.spineBgColor }}
-										className="w-12 h-16 rounded-xs shrink-0 relative overflow-hidden border border-slate-300 shadow-2xs"
+							<div className="flex flex-wrap gap-1.5">
+								{GENRE_FILTERS.map((genre) => (
+									<button
+										key={genre}
+										type="button"
+										onClick={() => setSelectedGenre(genre)}
+										className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
+											selectedGenre === genre
+												? "bg-[#0a3d62] text-white border-[#0a3d62]"
+												: "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+										}`}
 									>
-										<img
-											src={tpl.backBgImageUrl}
-											alt={tpl.name}
-											onError={(e) => {
-												e.currentTarget.style.display = "none";
-											}}
-											className="w-full h-full object-cover"
-										/>
-									</div>
+										{genre}
+									</button>
+								))}
+							</div>
 
-									<div className="min-w-0 flex-1">
-										<div className="flex items-center justify-between gap-1">
-											<span className="text-xs font-bold text-slate-900 truncate">
-												{tpl.name}
-											</span>
-											{isSelected && (
-												<Check className="w-3.5 h-3.5 text-[#0a3d62] shrink-0" />
-											)}
-										</div>
-
-										<div className="flex items-center gap-1.5 mt-1">
-											<span
-												className={`inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
-													tpl.tier === "premium"
-														? "bg-amber-100 text-amber-800"
-														: "bg-emerald-50 text-emerald-700"
-												}`}
+							<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+								{filteredTemplates.map((tpl) => {
+									const isSelected = tpl.key === selectedTemplateKey;
+									return (
+										<button
+											key={tpl.key}
+											type="button"
+											onClick={() => handleSelectTemplate(tpl.key)}
+											className={`text-left rounded-lg border p-3 transition flex items-start gap-3 ${
+												isSelected
+													? "border-[#0a3d62] bg-[#f4fafe]/70 ring-1 ring-[#0a3d62]"
+													: "border-slate-200 hover:border-slate-300 bg-white"
+											}`}
+										>
+											<div
+												style={{ backgroundColor: tpl.spineBgColor }}
+												className="w-12 h-16 rounded-xs shrink-0 relative overflow-hidden border border-slate-300 shadow-2xs"
 											>
-												{tpl.tier === "premium" && <Crown className="w-2.5 h-2.5" />}
-												{tpl.priceLabel}
-											</span>
-										</div>
+												<img
+													src={tpl.backBgImageUrl}
+													alt={tpl.name}
+													onError={(e) => {
+														e.currentTarget.style.display = "none";
+													}}
+													className="w-full h-full object-cover"
+												/>
+											</div>
 
-										<p className="text-[10px] text-slate-500 mt-1 truncate">
-											{tpl.genreCategory}
-										</p>
-									</div>
-								</button>
-							);
-						})}
-					</div>
-						</div>
-					</details>
-				<div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3 text-xs">
-					<details open>
-						<summary className="cursor-pointer list-none pb-3 text-xs font-bold uppercase tracking-wider text-slate-700">
-							Cover Typography &amp; Text Placement
-						</summary>
+											<div className="min-w-0 flex-1">
+												<div className="flex items-center justify-between gap-1">
+													<span className="text-xs font-bold text-slate-900 truncate">
+														{tpl.name}
+													</span>
+													{isSelected && (
+														<Check className="w-3.5 h-3.5 text-[#0a3d62] shrink-0" />
+													)}
+												</div>
 
-					<div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col gap-2">
-						<span className="text-[11px] font-semibold text-slate-700">
-							Upload Custom Background Plates (CorelDRAW / PS)
-						</span>
-						<div className="grid grid-cols-2 gap-2">
-							<button
-								type="button"
-								onClick={() => frontBgInputRef.current?.click()}
-								className="inline-flex items-center justify-center gap-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-md px-2 py-1.5 text-[11px] font-medium text-slate-700"
-							>
-								<ImagePlus className="w-3.5 h-3.5 text-[#0a3d62]" />
-								{customFrontBgUrl ? "Change Front Art" : "Front Plate"}
-							</button>
-							<button
-								type="button"
-								onClick={() => backBgInputRef.current?.click()}
-								className="inline-flex items-center justify-center gap-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-md px-2 py-1.5 text-[11px] font-medium text-slate-700"
-							>
-								<ImagePlus className="w-3.5 h-3.5 text-[#0a3d62]" />
-								{customBackBgUrl ? "Change Back Art" : "Back Plate"}
-							</button>
-						</div>
-						{(resolvedFrontBg || resolvedBackBg || customFrontBgUrl || customBackBgUrl) && (
-							<button
-								type="button"
-								onClick={() => {
-									onCoverBackgroundChange?.("none");
-									onUpdateCoverDesign?.({
-										customFrontBgUrl: null,
-										customBackBgUrl: null,
-										zonesOverrides: {
-											...zonesOverrides,
-											hideTemplateArt: true,
-										},
-									});
-								}}
-								className="self-end inline-flex items-center gap-1 text-[10px] text-rose-600 hover:underline"
-							>
-								<Trash2 className="w-3 h-3" /> Remove Cover Art (Pure Color)
-							</button>
-						)}
-					</div>
-
-					<div className="flex flex-col gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-						<span className="text-[11px] font-semibold text-slate-700">
-							Edit Cover Text (Or Click Directly on the Cover)
-						</span>
-						<textarea
-							rows={2}
-							value={editableTitle}
-							onChange={(e) =>
-								onUpdateCoverDesign?.({ titleOverride: e.target.value })
-							}
-							placeholder="Book Title"
-							className="resize-y border border-slate-200 bg-white rounded-md px-2.5 py-1.5 text-slate-900 font-semibold whitespace-pre-wrap focus:outline-none focus:border-[#0a3d62]"
-						/>
-						<div className="grid grid-cols-2 gap-2">
-							<textarea
-								rows={2}
-								value={editableSubtitle}
-								onChange={(e) =>
-									onUpdateCoverDesign?.({ subtitleOverride: e.target.value })
-								}
-								placeholder="Subtitle"
-								className="resize-y border border-slate-200 bg-white rounded-md px-2 py-1 text-slate-700 whitespace-pre-wrap focus:outline-none focus:border-[#0a3d62]"
-							/>
-							<input
-								type="text"
-								value={editableAuthor}
-								onChange={(e) =>
-									onUpdateCoverDesign?.({ authorOverride: e.target.value })
-								}
-								placeholder="Author Name"
-								className="border border-slate-200 bg-white rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:border-[#0a3d62]"
-							/>
-						</div>
-					</div>
-
-					<div className="grid grid-cols-2 gap-2.5">
-						<div ref={titleFontDropdownRef} className="relative flex flex-col gap-1">
-							<span className="font-semibold text-slate-600">Title Google Font</span>
-							<button
-								type="button"
-								onClick={() => setIsTitleFontOpen((prev) => !prev)}
-								style={{ fontFamily: `'${zones.frontTitleFont}', serif` }}
-								className="border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-800 text-left flex items-center justify-between gap-1 hover:bg-slate-50 focus:outline-none focus:border-[#0a3d62]"
-							>
-								<span className="truncate">
-									{zones.frontTitleFont || "Select Font"}
-								</span>
-								<span className="text-[10px] font-sans text-slate-400">▼</span>
-							</button>
-
-							{isTitleFontOpen && (
-								<div className="absolute left-0 top-full mt-1 w-60 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
-									<div className="p-1.5 border-b border-slate-100 bg-slate-50">
-										<input
-											type="text"
-											autoFocus
-											value={titleFontSearch}
-											onChange={(e) => setTitleFontSearch(e.target.value)}
-											placeholder="Search Google Fonts..."
-											className="w-full text-xs px-2 py-1 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0a3d62]"
-										/>
-									</div>
-
-									<div className="max-h-56 overflow-y-auto py-1">
-										{allGoogleFonts
-											.filter((f) =>
-												f.name
-													.toLowerCase()
-													.includes(titleFontSearch.trim().toLowerCase())
-											)
-											.slice(0, 60)
-											.map((f) => {
-												const isSelected = f.name === zones.frontTitleFont;
-												return (
-													<button
-														key={f.name}
-														type="button"
-														onMouseEnter={() => loadGoogleFont(f.name)}
-														onClick={() => {
-															loadGoogleFont(f.name);
-															updateZones({ frontTitleFont: f.name });
-															setIsTitleFontOpen(false);
-															setTitleFontSearch("");
-														}}
-														style={{ fontFamily: f.cssFamily }}
-														className={`w-full text-left px-3 py-1.5 text-sm flex items-center justify-between hover:bg-[#f4fafe] ${
-															isSelected
-																? "bg-[#f4fafe] text-[#0a3d62] font-semibold"
-																: "text-slate-700"
+												<div className="flex items-center gap-1.5 mt-1">
+													<span
+														className={`inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
+															tpl.tier === "premium"
+																? "bg-amber-100 text-amber-800"
+																: "bg-emerald-50 text-emerald-700"
 														}`}
 													>
-														<span className="truncate">{f.name}</span>
-														<span className="text-[9px] font-sans text-slate-400 ml-2 shrink-0">
-															{f.category}
-														</span>
-													</button>
-												);
-											})}
-									</div>
-								</div>
-							)}
-						</div>
+														{tpl.tier === "premium" && <Crown className="w-2.5 h-2.5" />}
+														{tpl.priceLabel}
+													</span>
+												</div>
 
-						<label className="flex flex-col gap-1">
-							<div className="flex justify-between">
-								<span className="font-semibold text-slate-600">Title Size</span>
-								<span className="tabular-nums text-slate-500">
-									{zones.frontTitleSizePx}px
-								</span>
+												<p className="text-[10px] text-slate-500 mt-1 truncate">
+													{tpl.genreCategory}
+												</p>
+											</div>
+										</button>
+									);
+								})}
 							</div>
-							<input
-								type="range"
-								min={18}
-								max={54}
-								step={1}
-								value={zones.frontTitleSizePx}
-								onChange={(e) =>
-									updateZones({ frontTitleSizePx: Number(e.target.value) })
-								}
-								className="accent-[#0a3d62] mt-1.5"
-							/>
-						</label>
-					</div>
-					<div className="grid grid-cols-3 gap-2">
-						<label className="flex items-center justify-between border border-slate-200 rounded-md px-2 py-1 bg-slate-50 cursor-pointer">
-							<span className="text-[11px] font-medium text-slate-600">Title</span>
-							<input
-								type="color"
-								value={zones.frontTitleColor}
-								onChange={(e) => updateZones({ frontTitleColor: e.target.value })}
-								className="w-5 h-5 border-0 bg-transparent cursor-pointer"
-							/>
-						</label>
-
-						<label className="flex items-center justify-between border border-slate-200 rounded-md px-2 py-1 bg-slate-50 cursor-pointer">
-							<span className="text-[11px] font-medium text-slate-600">Subtitle</span>
-							<input
-								type="color"
-								value={zones.frontSubtitleColor}
-								onChange={(e) => updateZones({ frontSubtitleColor: e.target.value })}
-								className="w-5 h-5 border-0 bg-transparent cursor-pointer"
-							/>
-						</label>
-
-						<label className="flex items-center justify-between border border-slate-200 rounded-md px-2 py-1 bg-slate-50 cursor-pointer">
-							<span className="text-[11px] font-medium text-slate-600">Author</span>
-							<input
-								type="color"
-								value={zones.frontAuthorColor}
-								onChange={(e) => updateZones({ frontAuthorColor: e.target.value })}
-								className="w-5 h-5 border-0 bg-transparent cursor-pointer"
-							/>
-						</label>
-					</div>
-
-					<div className="flex items-center justify-between gap-2">
-						<span className="font-semibold text-slate-600">Title Position</span>
-						<div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5">
-							{(
-								[
-									["top", "Top", AlignVerticalJustifyStart],
-									["center", "Center", AlignVerticalJustifyCenter],
-									["bottom", "Bottom", AlignVerticalJustifyEnd],
-								] as const
-							).map(([pos, label, Icon]) => (
-								<button
-									key={pos}
-									type="button"
-									onClick={() => updateZones({ frontTitleAlign: pos })}
-									className={`inline-flex items-center gap-1 px-2 py-1 rounded-xs text-[11px] font-medium transition ${
-										zones.frontTitleAlign === pos
-											? "bg-[#0a3d62] text-white"
-											: "text-slate-600 hover:text-slate-900"
-									}`}
-								>
-									<Icon className="w-3 h-3" />
-									{label}
-								</button>
-							))}
 						</div>
-					</div>
-
-					<label className="flex flex-col gap-1">
-						<div className="flex justify-between">
-							<span className="font-semibold text-slate-600">Back Blurb Top Offset</span>
-							<span className="tabular-nums text-slate-500">
-								{zones.backBlurbTopPaddingPx}px
-							</span>
-						</div>
-						<input
-							type="range"
-							min={0}
-							max={220}
-							step={4}
-							value={zones.backBlurbTopPaddingPx}
-							onChange={(e) =>
-								updateZones({ backBlurbTopPaddingPx: Number(e.target.value) })
-							}
-							className="accent-[#0a3d62]"
-						/>
-					</label>
-
-					<div className="flex items-center justify-between gap-2">
-						<div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-medium">
-							<button
-								type="button"
-								onClick={() => updateZones({ backTextColor: "#f8fafc" })}
-								className={`px-2.5 py-1 rounded-xs ${
-									zones.backTextColor === "#f8fafc"
-										? "bg-[#0a3d62] text-white"
-										: "text-slate-600"
-								}`}
-							>
-								Light Back Text
-							</button>
-							<button
-								type="button"
-								onClick={() => updateZones({ backTextColor: "#0f172a" })}
-								className={`px-2.5 py-1 rounded-xs ${
-									zones.backTextColor === "#0f172a"
-										? "bg-[#0a3d62] text-white"
-										: "text-slate-600"
-								}`}
-							>
-								Dark Back Text
-							</button>
-						</div>
-
-						<label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
-							<input
-								type="checkbox"
-								checked={Boolean(zones.backTextBackdrop)}
-								onChange={(e) =>
-									updateZones({ backTextBackdrop: e.target.checked })
-								}
-								className="rounded border-slate-300 text-[#0a3d62]"
-							/>
-							Frosted Card
-						</label>
-					</div>
-
-					<div className="grid grid-cols-2 gap-2">
-						<label className="flex flex-col gap-1">
-							<span className="font-semibold text-slate-600">Back Hook (Optional)</span>
-							<input
-								type="text"
-								placeholder="e.g. A gripping story..."
-								value={hookHeadline}
-								onChange={(e) =>
-									onUpdateCoverDesign?.({ hookHeadline: e.target.value })
-								}
-								className="border border-slate-200 rounded-md px-2 py-1.5 text-slate-800 focus:outline-none focus:border-[#0a3d62]"
-							/>
-						</label>
-						<label className="flex flex-col gap-1">
-							<span className="font-semibold text-slate-600">ISBN-13 Barcode</span>
-							<input
-								type="text"
-								value={isbnCode}
-								onChange={(e) =>
-									onUpdateCoverDesign?.({ isbnCode: e.target.value })
-								}
-								className="border border-slate-200 rounded-md px-2 py-1.5 font-mono text-slate-800 focus:outline-none focus:border-[#0a3d62]"
-							/>
-						</label>
-					</div>
-
-					<div className="grid grid-cols-2 gap-2">
-						<div className="flex flex-col gap-1">
-							<span className="font-semibold text-slate-600">Author Portrait</span>
-							<button
-								type="button"
-								onClick={() => authorPhotoInputRef.current?.click()}
-								className="border border-slate-200 hover:bg-slate-50 rounded-md px-2 py-1.5 text-slate-700 font-medium flex items-center justify-center gap-1"
-							>
-								<Camera className="w-3.5 h-3.5 text-[#0a3d62]" />
-								{authorPhotoUrl ? "Change Photo" : "Upload Photo"}
-							</button>
-						</div>
-					</div>
 					</details>
 				</div>
 			</div>
-		</div>
 		</div>
 	);
 }

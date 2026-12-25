@@ -185,7 +185,14 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					)}
 
 					{studio.workspaceMode === "cover" && (
-						<div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+						<div
+							className={
+								studio.workspaceMode === "cover"
+									? "flex-1 min-h-0 overflow-y-auto overscroll-contain"
+									: "fixed -left-[10000px] top-0 pointer-events-none opacity-0"
+							}
+							aria-hidden={studio.workspaceMode !== "cover"}
+						>
 							<CoverDesigner
 								bookTitle={studio.bookTitle}
 								subtitle={studio.subtitle}
@@ -206,7 +213,13 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					)}
 
 					{studio.workspaceMode === "preview" && (
-						<div className="flex-1 h-full min-h-0 overflow-x-auto">
+						<div className={
+							studio.workspaceMode === "preview"
+								? "flex-1 h-full min-h-0 overflow-x-auto"
+								: "fixed -left-[10000px] top-0 pointer-events-none opacity-0"
+						}
+							 aria-hidden={studio.workspaceMode !== "preview"}
+						>
 							<ReaderPreview
 								bookTitle={studio.bookTitle}
 								subtitle={studio.subtitle}

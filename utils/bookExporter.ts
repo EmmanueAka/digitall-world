@@ -1,11 +1,15 @@
 import {
 	Chapter,
 	CoverDesignState,
+	CoverThemeKey,
+	HeadingStyleKey,
 	PageLayoutConfig,
+	PaperStock,
 	TrimSize,
 } from "@/components/studio/types";
 import { getPageGeometry } from "./pageDimension";
 import { resolveMediaUrlsInHtml } from "./mediaStore";
+import { formatPageNumber} from "@/utils/pageNumbering";
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, PageBreak } from "docx";
 
 export interface ExportBookPayload {
@@ -15,6 +19,10 @@ export interface ExportBookPayload {
 	backBlurb: string;
 	trimSize: TrimSize;
 	lineSpacing: number;
+	paperStock?: PaperStock;
+	headingStyle?: HeadingStyleKey;
+	coverTheme?: CoverThemeKey;
+	coverBackground?: string;
 	dropCapsEnabled: boolean;
 	pageLayout: PageLayoutConfig;
 	coverDesign?: CoverDesignState;
@@ -196,25 +204,98 @@ function createVisualExportFallback(payload: ExportBookPayload, includeCover: bo
 			root.appendChild(back);
 		}
 
+	const isCreamPaper = (payload.paperStock || "60# Cream") === "60# Cream";
+	const paperBgHex = isCreamPaper ? "#fbf8f1" : "#ffffff";
+	const headingStyleCss: Record<HeadingStyleKey, string> = {
+		"classic-serif": "font-family:Georgia,serif;font-size:24px;font-weight:700;color:#0f172a;margin:0 0 16px;",
+		"modern-editorial": "font-family:sans-serif;font-size:24px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;border-left:4px solid #0a3d62;padding-left:12px;color:#0f172a;margin:0 0 16px;",
+		"minimal-centered": "font-family:Georgia,serif;font-size:20px;font-weight:600;text-transform:uppercase;letter-spacing:0.2em;text-align:center;color:#1e293b;margin:0 0 20px;",
+		"ornamental-chapter": "font-family:Georgia,serif;font-size:24px;font-weight:700;text-align:center;border-top:1px solid rgba(180,83,9,0.3);border-bottom:1px solid rgba(180,83,9,0.3);padding:10px 0;color:#0f172a;margin:0 0 20px;",
+		"dramatic-act-scene": "font-family:monospace;font-size:20px;font-weight:700;text-transform:uppercase;letter-spacing:0.24em;text-align:center;color:#0f172a;margin:0 0 20px;",
+	};
+
 	const pages: HTMLElement[] = [];
-	for (const chapter of payload.chapters) {
+	const totalPages = Math.max(1, payload.chapters.length);
+
+	payload.chapters.forEach((chapter, idx) => {
+		const pageNum = chapter.pageStart || idx + 1;
 		const page = document.createElement("article");
-		page.style.cssText = `width:${geo.widthPx}px;height:${geo.heightPx}px;padding:${geo.marginY}px ${geo.marginX}px;box-sizing:border-box;background:white;color:#0f172a;font-family:Georgia,serif;font-size:11pt;line-height:${payload.lineSpacing || 1.62};overflow:hidden;`;
+		page.style.cssText = `width:${geo.widthPx}px;height:${geo.heightPx}px;padding:${geo.marginY}px ${geo.marginX}px;box-sizing:border-box;background:${paperBgHex};color:#1e293b;font-family:Georgia,serif;font-size:15.5px;line-height:${payload.lineSpacing || 1.62};display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;`;
+
+		const header = document.createElement("div");
+		header.style.cssText = "display:flex;align-items:center;justify-content:space-between;font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:#94a3b8;border-bottom:1px solid rgba(226,232,240,0.7);padding-bottom:8px;margin-bottom:32px;";
+		const leftSpan = document.createElement("span");
+		leftSpan.textContent = payload.pageLayout?.headerLeft?.trim() || chapter.title || "";
+		const rightSpan = document.createElement("span");
+		if (payload.pageLayout?.pageNumberPosition === "header-right" && payload.pageLayout?.showPageNumbers !== false) {
+			rightSpan.style.cssText = "font-weight:600;color:#64748b;";
+			rightSpan.textContent = formatPageNumber(pageNum, totalPages, payload.pageLayout?.pageNumberStyle || "numeric", payload.pageLayout?.pageNumberFormat || "number-only");
+		} else {
+			rightSpan.textContent = payload.pageLayout?.headerRight?.trim() || title;
+		}
+		header.append(leftSpan, rightSpan);
+		page.appendChild(header);
+
+		const main = document.createElement("div");
+		main.style.cssText = "flex:1;";
 		if (chapter.title) {
-			const heading = document.createElement("h1");
-			heading.style.cssText = "font-size:18pt;margin:0 0 18px;border-bottom:1px solid #cbd5e1;padding-bottom:8px;";
+			const heading = document.createElement("h2");
+			heading.style.cssText = headingStyleCss[payload.headingStyle || "classic-serif"];
 			heading.textContent = chapter.title;
-			page.appendChild(heading);
+			main.appendChild(heading);
 		}
 		const body = document.createElement("div");
-		body.innerHTML = chapter.content;
-		page.appendChild(body);
+		body.style.cssText = `line-height:${payload.lineSpacing || 1.62};`;
+		const rawHtml = chapter.content || "";
+		body.innerHTML = /<[a-z][\s\S]*>/i.test(rawHtml)
+			? rawHtml
+			: rawHtml.split(/\n{2,}/).map((p) => `<p style="margin-bottom:12px;">${p.replace(/\n/g, "<br />")}</p>`).join("");
+
+		if (payload.dropCapsEnabled) {
+			const firstP = body.querySelector("p");
+			if (firstP && firstP.textContent?.trim()) {
+				const txt = firstP.textContent.trim();
+				firstP.innerHTML = `<span style="float:left;font-size:48px;font-weight:700;line-height:0.82;padding-right:10px;padding-top:4px;color:#0a3d62;">${txt[0]}</span>${firstP.innerHTML.replace(txt[0], "")}`;
+			}
+		}
+		main.appendChild(body);
+		page.appendChild(main);
+
+		const footer = document.createElement("div");
+		footer.style.cssText = "display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#94a3b8;border-top:1px solid rgba(226,232,240,0.7);padding-top:12px;margin-top:40px;";
+		const formattedNum = payload.pageLayout?.showPageNumbers !== false
+			? formatPageNumber(pageNum, totalPages, payload.pageLayout?.pageNumberStyle || "numeric", payload.pageLayout?.pageNumberFormat || "number-only")
+			: "";
+		if (payload.pageLayout?.pageNumberPosition === "footer-left" && formattedNum) {
+			const numEl = document.createElement("span");
+			numEl.style.cssText = "font-weight:600;color:#475569;";
+			numEl.textContent = formattedNum;
+			footer.appendChild(numEl);
+		}
+		const footerTextEl = document.createElement("span");
+		footerTextEl.textContent = payload.pageLayout?.footerText || "";
+		footer.appendChild(footerTextEl);
+		if ((payload.pageLayout?.pageNumberPosition === "footer-center" || !payload.pageLayout?.pageNumberPosition) && formattedNum) {
+			const numEl = document.createElement("span");
+			numEl.style.cssText = "font-weight:600;color:#475569;margin:0 auto;";
+			numEl.textContent = formattedNum;
+			footer.appendChild(numEl);
+		}
+		if (payload.pageLayout?.pageNumberPosition === "footer-right" && formattedNum) {
+			const numEl = document.createElement("span");
+			numEl.style.cssText = "font-weight:600;color:#475569;";
+			numEl.textContent = formattedNum;
+			footer.appendChild(numEl);
+		}
+		page.appendChild(footer);
+
 		if (includeManuscript) {
 			page.dataset.exportKind = "page";
 			root.appendChild(page);
 			pages.push(page);
 		}
-	}
+	});
+
 
 	return [...(front ? [front] : []), ...(back ? [back] : []), ...pages];
 }
@@ -306,8 +387,6 @@ export async function exportBookAsPdf(payload: ExportBookPayload): Promise<void>
 		}
 
 		const canvas = await html2canvas(element, {
-			extraWidth: 0,
-			extraHeight: 0,
 			scale: 2,
 			useCORS: true,
 			backgroundColor: "#ffffff",
@@ -491,76 +570,38 @@ export async function exportBookAsEpub(payload: ExportBookPayload): Promise<void
 	triggerBlobDownload(epubBlob, `${displayTitle.replace(/\s+/g, "_")}.epub`);
 }
 
-// Helper to safely render a DOM node to a clean Canvas without html2canvas gradient/oklch crashes
-async function renderElementToCanvas(
-	html2canvas: typeof import("html2canvas").default,
+
+// [CHANGED] Native browser SVG capture via html-to-image (preserves mix-blend-mode, gradients, fonts 1:1)
+async function captureLiveNodeAsJpeg(
 	element: HTMLElement,
 	widthPx: number,
-	heightPx: number
-): Promise<HTMLCanvasElement> {
-	return html2canvas(element, {
-		scale: 2,
-		useCORS: true,
-		backgroundColor: "#ffffff",
-		logging: false,
+	heightPx: number,
+	pixelRatio = 3
+): Promise<Blob> {
+	const { toJpeg } = await import("html-to-image");
+
+	const dataUrl = await toJpeg(element, {
+		quality: 0.96,
 		width: widthPx,
 		height: heightPx,
-		windowWidth: widthPx,
-		windowHeight: heightPx,
-		onclone: (clonedDoc, clonedRoot) => {
-			// Ensure the target root is visible and sized properly in the clone
-			clonedRoot.style.display = "block";
-			clonedRoot.style.visibility = "visible";
-			clonedRoot.style.width = `${widthPx}px`;
-			clonedRoot.style.height = `${heightPx}px`;
-			clonedRoot.style.transform = "none";
-
-			const allElements = [clonedRoot, ...Array.from(clonedRoot.querySelectorAll<HTMLElement>("*"))];
-			for (const el of allElements) {
-				const computed = clonedDoc.defaultView?.getComputedStyle(el);
-				if (!computed) continue;
-
-				// Fix CanvasGradient non-finite addColorStop error from CSS/Tailwind gradients
-				if (computed.backgroundImage && /gradient/i.test(computed.backgroundImage)) {
-					el.style.setProperty("background-image", "none", "important");
-					if (!computed.backgroundColor || computed.backgroundColor === "rgba(0, 0, 0, 0)") {
-						el.style.setProperty("background-color", "#0a3d62", "important");
-					}
-				}
-
-				// Strip modern color functions (oklch, lab, color-mix) unsupported by html2canvas
-				for (const prop of ["color", "background-color", "border-color", "outline-color"] as const) {
-					const val = computed.getPropertyValue(prop);
-					if (/\b(?:lab|lch|oklab|oklch|color-mix)\s*\(/i.test(val)) {
-						el.style.setProperty(
-							prop,
-							prop === "color" ? "rgb(15, 23, 42)" : "rgba(0, 0, 0, 0)",
-							"important"
-						);
-					}
-				}
-			}
+		pixelRatio,
+		cacheBust: true,
+		backgroundColor: "#ffffff",
+		style: {
+			transform: "none",
+			margin: "0",
 		},
 	});
-}
 
-function canvasToBlob(canvas: HTMLCanvasElement, type = "image/jpeg", quality = 0.95): Promise<Blob> {
-	return new Promise((resolve, reject) => {
-		canvas.toBlob(
-			(blob) => (blob ? resolve(blob) : reject(new Error("Canvas toBlob failed"))),
-			type,
-			quality
-		);
-	});
+	const response = await fetch(dataUrl);
+	return await response.blob();
 }
 
 export async function exportBookBundleAsZip(payload: ExportBookPayload): Promise<void> {
-	const [{ jsPDF }, html2canvasModule, JSZipModule] = await Promise.all([
+	const [{ jsPDF }, JSZipModule] = await Promise.all([
 		import("jspdf"),
-		import("html2canvas"),
 		import("jszip"),
 	]);
-	const html2canvas = html2canvasModule.default;
 	const JSZip = JSZipModule.default;
 	const zip = new JSZip();
 
@@ -570,71 +611,44 @@ export async function exportBookBundleAsZip(payload: ExportBookPayload): Promise
 	const displayTitle = payload.coverDesign?.titleOverride || payload.bookTitle || "Manuscript";
 	const safeName = sanitizeFilename(displayTitle);
 
-	// 1. Locate live Cover & Interior DOM elements, or build offscreen fallbacks
-	let coverFront = document.querySelector<HTMLElement>("[data-cover-panel='front']");
-	let coverBack = document.querySelector<HTMLElement>("[data-cover-panel='back']");
-	let manuscriptPages = Array.from(document.querySelectorAll<HTMLElement>("article[aria-label^='Page ']"));
+	// 1. Export SINGLE Full-Wrap Cover (Back + Spine + Front) as 1 JPG
+	const coverSpread = document.querySelector<HTMLElement>("[data-cover-spread='true']");
+	if (coverSpread) {
+		const spreadWidth = Math.max(1, Math.round(coverSpread.offsetWidth || geo.widthPx * 2 + 32));
+		const spreadHeight = Math.max(1, Math.round(coverSpread.offsetHeight || geo.heightPx));
 
-	const createdFallbacks: HTMLElement[] = [];
-
-	// If covers aren't currently mounted (or have 0 width because Cover tab is closed), generate fallback
-	if (!coverFront || !coverBack || coverFront.offsetWidth === 0 || coverBack.offsetWidth === 0) {
-		const fallbackCovers = createVisualExportFallback(payload, true, false);
-		createdFallbacks.push(...fallbackCovers);
-		coverFront = fallbackCovers[0] || null;
-		coverBack = fallbackCovers[1] || null;
+		const fullWrapJpg = await captureLiveNodeAsJpeg(coverSpread, spreadWidth, spreadHeight, 3);
+		zip.file(`${safeName}_Full_Wrap_Cover.jpg`, fullWrapJpg);
 	}
 
-	// If manuscript pages aren't currently mounted (e.g. user is on Cover tab), generate fallback pages
-	if (manuscriptPages.length === 0 || manuscriptPages[0].offsetWidth === 0) {
-		const fallbackPages = createVisualExportFallback(payload, false, true);
-		createdFallbacks.push(...fallbackPages);
-		manuscriptPages = fallbackPages;
+	// 2. Export ALL paginated interior pages (<article data-proof-page="true">) as 1 multi-page PDF
+	const proofPages = Array.from(
+		document.querySelectorAll<HTMLElement>("article[data-proof-page='true']")
+	);
+
+	const widthPt = geo.widthPx * 0.75;
+	const heightPt = geo.heightPx * 0.75;
+	const pdf = new jsPDF({
+		orientation: widthPt > heightPt ? "landscape" : "portrait",
+		unit: "pt",
+		format: [widthPt, heightPt],
+	});
+
+	for (let i = 0; i < proofPages.length; i++) {
+		const pageEl = proofPages[i];
+		const pageJpgBlob = await captureLiveNodeAsJpeg(pageEl, geo.widthPx, geo.heightPx, 2);
+		const pageDataUrl = await blobToDataUrl(pageJpgBlob);
+
+		if (i > 0) {
+			pdf.addPage([widthPt, heightPt], widthPt > heightPt ? "landscape" : "portrait");
+		}
+		pdf.addImage(pageDataUrl, "JPEG", 0, 0, widthPt, heightPt, undefined, "FAST");
 	}
 
-	try {
-		// 2. Export Front Cover & Back Cover as JPG images
-		if (coverFront) {
-			const frontCanvas = await renderElementToCanvas(html2canvas, coverFront, geo.widthPx, geo.heightPx);
-			const frontJpg = await canvasToBlob(frontCanvas, "image/jpeg", 0.96);
-			zip.file(`${safeName}_Front_Cover.jpg`, frontJpg);
-		}
+	const interiorPdfBlob = pdf.output("blob");
+	zip.file(`${safeName}_Interior_${sanitizeFilename(payload.trimSize)}.pdf`, interiorPdfBlob);
 
-		if (coverBack) {
-			const backCanvas = await renderElementToCanvas(html2canvas, coverBack, geo.widthPx, geo.heightPx);
-			const backJpg = await canvasToBlob(backCanvas, "image/jpeg", 0.96);
-			zip.file(`${safeName}_Back_Cover.jpg`, backJpg);
-		}
-
-		// 3. Export Interior Book Pages as a single PDF matching exact trim size & formatting
-		const widthPt = geo.widthPx * 0.75;
-		const heightPt = geo.heightPx * 0.75;
-		const pdf = new jsPDF({
-			orientation: widthPt > heightPt ? "landscape" : "portrait",
-			unit: "pt",
-			format: [widthPt, heightPt],
-		});
-
-		for (let i = 0; i < manuscriptPages.length; i++) {
-			const pageEl = manuscriptPages[i];
-			const pageCanvas = await renderElementToCanvas(html2canvas, pageEl, geo.widthPx, geo.heightPx);
-			const imgData = pageCanvas.toDataURL("image/jpeg", 0.96);
-
-			if (i > 0) {
-				pdf.addPage([widthPt, heightPt], widthPt > heightPt ? "landscape" : "portrait");
-			}
-			pdf.addImage(imgData, "JPEG", 0, 0, widthPt, heightPt, undefined, "FAST");
-		}
-
-		const interiorPdfBlob = pdf.output("blob");
-		zip.file(`${safeName}_Interior_${payload.trimSize}.pdf`, interiorPdfBlob);
-
-		// 4. Download the combined ZIP archive
-		const zipBlob = await zip.generateAsync({ type: "blob" });
-		triggerBlobDownload(zipBlob, `${safeName}_Print_Package.zip`);
-	} finally {
-		const fallbackRoot = createdFallbacks[0]?.parentElement;
-		fallbackRoot?.remove();
-		createdFallbacks.forEach((el) => el.remove());
-	}
+	// 3. Download the combined ZIP folder
+	const zipBlob = await zip.generateAsync({ type: "blob" });
+	triggerBlobDownload(zipBlob, `${safeName}_Print_Package.zip`);
 }
