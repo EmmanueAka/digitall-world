@@ -14,6 +14,8 @@ import {
 	PaperStock,
 	TrimSize,
 } from "./types";
+import { getPageGeometry } from "@/utils/pageDimension";
+import { formatPageNumber } from "@/utils/pageNumbering";
 
 interface ReaderPreviewProps {
 	bookTitle: string;
@@ -70,6 +72,38 @@ export default function ReaderPreview({
 	const backBgImage = coverDesign?.customBackBgUrl || activeBgPreset.backImageUrl;
 	const zones = coverDesign?.zonesOverrides || {};
 
+	const getBackgroundTreatment = (side: "front" | "back") => {
+		const isFront = side === "front";
+		const opacity = (isFront ? zones.frontBackgroundOpacity : zones.backBackgroundOpacity) ?? 100;
+		const scale = (isFront ? zones.frontBackgroundScale : zones.backBackgroundScale) ?? 100;
+		const positionX = (isFront ? zones.frontBackgroundPositionX : zones.backBackgroundPositionX) ?? 50;
+		const positionY = (isFront ? zones.frontBackgroundPositionY : zones.backBackgroundPositionY) ?? 50;
+		const blur = (isFront ? zones.frontBackgroundBlur : zones.backBackgroundBlur) ?? 0;
+		const brightness = (isFront ? zones.frontBackgroundBrightness : zones.backBackgroundBrightness) ?? 100;
+		const contrast = (isFront ? zones.frontBackgroundContrast : zones.backBackgroundContrast) ?? 100;
+		const grayscale = (isFront ? zones.frontBackgroundGrayscale : zones.backBackgroundGrayscale) ?? 0;
+		return {
+			opacity: opacity / 100,
+			objectPosition: `${positionX}% ${positionY}%`,
+			transform: `scale(${scale / 100})`,
+			transformOrigin: `${positionX}% ${positionY}%`,
+			filter: `blur(${blur}px) brightness(${brightness}%) contrast(${contrast}%) grayscale(${grayscale}%)`,
+		};
+	};
+
+	const textShadowPreset = zones.frontTextShadowPreset || "none";
+	const textShadowColor = zones.frontTextShadowColor || "#000000";
+	const textShadowBlur = zones.frontTextShadowBlur ?? 6;
+	const textShadowX = zones.frontTextShadowOffsetX ?? 0;
+	const textShadowY = zones.frontTextShadowOffsetY ?? 3;
+	const textShadow = textShadowPreset === "soft"
+		? `${textShadowX}px ${textShadowY}px ${textShadowBlur}px ${textShadowColor}`
+		: textShadowPreset === "hard"
+			? `${textShadowX}px ${textShadowY}px 0 ${textShadowColor}`
+			: textShadowPreset === "glow"
+				? `0 0 ${textShadowBlur}px ${textShadowColor}`
+				: "none";
+
 	const formattedChapterHtml = useMemo(() => {
 		const raw = activeChapter?.content || "";
 		if (!raw.trim()) return "<p>No content in this chapter yet.</p>";
@@ -82,6 +116,8 @@ export default function ReaderPreview({
 			.join("");
 	}, [activeChapter?.content]);
 
+	const pageGeo = getPageGeometry(trimSize);
+	const previewScale = Math.min(1, 680 / pageGeo.widthPx);
 	const isCreamPaper = paperStock === "60# Cream";
 	const paperBgClass = isCreamPaper ? "bg-[#fbf8f1]" : "bg-white";
 
@@ -123,15 +159,19 @@ export default function ReaderPreview({
 
 			{/* Main Proof Container */}
 			<div className="flex-1 p-3 sm:p-6 md:p-8 overflow-y-auto flex flex-col items-center gap-8">
-				{/* 1. Bookstore Listing + Exact Front & Back Cover Proof */}
-				<div className="w-full max-w-[860px] bg-white border border-slate-200 rounded-xl shadow-xs p-5 sm:p-8 flex flex-col gap-6">
-					<div className="flex flex-col lg:flex-row gap-6 items-start">
-						{/* Front & Back Cover Mini-Spread */}
-						<div className="flex items-stretch gap-3 shrink-0 mx-auto lg:mx-0">
+				{/* 1. Exact Front & Back Cover Proof */}
+				<div className="w-full max-w-245 bg-white border border-slate-200 rounded-xl shadow-xs p-5 sm:p-8 flex flex-col gap-6">
+					<div className="flex flex-col xl:flex-row gap-8 items-start">
+						{/* Exact-format cover spread */}
+						<div className="flex items-stretch justify-center gap-3 shrink-0 mx-auto xl:mx-0">
 							{/* Front Cover */}
 							<div
-								style={{ background: activePreset.frontBg }}
-								className="relative w-40 sm:w-44 h-60 shadow-lg overflow-hidden flex flex-col justify-between p-4 text-center ring-1 ring-black/15"
+								style={{
+									background: activePreset.frontBg,
+									width: `${pageGeo.widthPx * previewScale * 0.62}px`,
+									height: `${pageGeo.heightPx * previewScale * 0.62}px`,
+								}}
+								className="relative shrink-0 shadow-lg overflow-hidden flex flex-col justify-between p-[5%] text-center ring-1 ring-black/15"
 							>
 								{activeBgPreset.fallbackGradient &&
 									activeBgPreset.fallbackGradient !== "none" && (
@@ -140,10 +180,20 @@ export default function ReaderPreview({
 											className="absolute inset-0 z-0 pointer-events-none"
 										/>
 									)}
+								{coverDesign?.overlayImages?.filter((image) => image.targetSide === "front").map((image) => (
+									<img
+										key={image.id}
+										src={image.src}
+										alt="Front cover artwork"
+										style={{ position: "absolute", left: `${image.xPercent}%`, top: `${image.yPercent}%`, width: `${image.widthPx * previewScale}px`, transform: "translate(-50%, -50%)", opacity: image.opacity, objectFit: "contain", zIndex: 15 }}
+										className="pointer-events-none"
+									/>
+								))}
 								{frontBgImage && (
 									<img
 										src={frontBgImage}
 										alt={displayTitle}
+										style={getBackgroundTreatment("front")}
 										onError={(e) => {
 											e.currentTarget.style.display = "none";
 										}}
@@ -157,6 +207,7 @@ export default function ReaderPreview({
 											fontFamily: zones.frontTitleFont
 												? `'${zones.frontTitleFont}', serif`
 												: undefined,
+												textShadow,
 										}}
 										className="text-sm font-extrabold uppercase leading-snug tracking-wide drop-shadow"
 									>
@@ -166,6 +217,7 @@ export default function ReaderPreview({
 										<p
 											style={{
 												color: zones.frontSubtitleColor || activePreset.accentHex,
+												textShadow,
 											}}
 											className="text-[10px] mt-1 line-clamp-2 drop-shadow"
 										>
@@ -188,8 +240,10 @@ export default function ReaderPreview({
 								style={{
 									background: activePreset.frontBg,
 									color: zones.backTextColor || activePreset.backTextHex,
+									width: `${pageGeo.widthPx * previewScale * 0.62}px`,
+									height: `${pageGeo.heightPx * previewScale * 0.62}px`,
 								}}
-								className="relative w-40 sm:w-44 h-60 shadow-lg overflow-hidden flex flex-col justify-between p-3.5 ring-1 ring-black/15"
+								className="relative shrink-0 shadow-lg overflow-hidden flex flex-col justify-between p-[5%] ring-1 ring-black/15"
 							>
 								{activeBgPreset.fallbackGradient &&
 									activeBgPreset.fallbackGradient !== "none" && (
@@ -198,23 +252,37 @@ export default function ReaderPreview({
 											className="absolute inset-0 z-0 pointer-events-none"
 										/>
 									)}
+								{coverDesign?.overlayImages?.filter((image) => image.targetSide === "back").map((image) => (
+									<img
+										key={image.id}
+										src={image.src}
+										alt="Back cover artwork"
+										style={{ position: "absolute", left: `${image.xPercent}%`, top: `${image.yPercent}%`, width: `${image.widthPx * previewScale}px`, transform: "translate(-50%, -50%)", opacity: image.opacity, objectFit: "contain", zIndex: 15 }}
+										className="pointer-events-none"
+									/>
+								))}
 								{backBgImage && (
 									<img
 										src={backBgImage}
 										alt="Back Cover Proof"
+										style={getBackgroundTreatment("back")}
 										onError={(e) => {
 											e.currentTarget.style.display = "none";
 										}}
 										className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
 									/>
 								)}
-								<p className="relative z-10 text-[8.5px] leading-relaxed font-serif line-clamp-7">
-									{backBlurb}
-								</p>
+								<div
+									style={{ paddingTop: `${(zones.backBlurbTopPaddingPx || 24) * previewScale}px` }}
+									className={`relative z-10 ${zones.backTextBackdrop ? "bg-black/45 backdrop-blur-sm rounded-lg p-3 border border-white/15" : ""}`}
+								>
+									{coverDesign?.hookHeadline && <h3 className="text-[8.5px] font-extrabold uppercase tracking-wide mb-1" style={{ color: zones.backAccentColor }}>{coverDesign.hookHeadline}</h3>}
+									<p className="text-[8.5px] leading-relaxed font-serif">{backBlurb}</p>
+								</div>
 								<div className="relative z-10 pt-1.5 border-t border-current/20 flex items-center justify-between gap-1">
 									<div className="flex items-center gap-1 min-w-0">
 										<img
-											src={COMPANY_IMPRINT.logo}
+											src={coverDesign?.authorPhotoUrl || COMPANY_IMPRINT.logo}
 											alt={COMPANY_IMPRINT.name}
 											onError={(e) => {
 												e.currentTarget.style.display = "none";
@@ -225,9 +293,10 @@ export default function ReaderPreview({
 											{COMPANY_IMPRINT.name}
 										</span>
 									</div>
-									<span className="bg-white text-slate-900 text-[6.5px] font-mono font-bold px-1 py-0.5 rounded-2xs shrink-0">
-										${retailPrice}
-									</span>
+									<div className="bg-white text-slate-900 text-[6.5px] font-mono font-bold px-1 py-0.5 rounded-2xs shrink-0 text-center">
+										<div>ISBN {coverDesign?.isbnCode || "978-1-958412-04-6"}</div>
+										<div>${retailPrice}</div>
+									</div>
 								</div>
 							</div>
 						</div>
@@ -259,8 +328,8 @@ export default function ReaderPreview({
 						</div>
 					</div>
 				</div>
-				{/* 2. Exact Formatted Interior Page Proof */}
-				<div className="w-full max-w-[680px] flex flex-col gap-2">
+				{/* 2. Exact formatted interior pages */}
+				<div className="w-full max-w-245 flex flex-col items-center gap-4">
 					<div className="flex items-center justify-between px-1 text-xs text-slate-500">
 						<span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
 							<Layers className="w-3.5 h-3.5 text-[#0a3d62]" />
@@ -270,12 +339,22 @@ export default function ReaderPreview({
 					</div>
 
 					<div
-						className={`${paperBgClass} border border-slate-300/90 shadow-xl px-8 sm:px-14 py-10 sm:py-12 min-h-[720px] flex flex-col justify-between transition-colors`}
+						style={{
+							width: `${pageGeo.widthPx}px`,
+							height: `${pageGeo.heightPx}px`,
+							padding: `${pageGeo.marginY}px ${pageGeo.marginX}px`,
+							lineHeight,
+						}}
+						className={`${paperBgClass} max-w-full shrink-0 border border-slate-300/90 shadow-xl flex flex-col justify-between transition-colors`}
 					>
 						{/* Running Header */}
 						<div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-slate-400 border-b border-slate-200/70 pb-2 mb-8">
-							<span className="truncate max-w-[48%]">{headerLeftText}</span>
-							<span className="truncate max-w-[48%]">{headerRightText}</span>
+							<span className="truncate max-w-[48%]" style={{ fontFamily: pageLayout?.headerFontFamily, fontSize: pageLayout?.headerFontSize }}>{headerLeftText}</span>
+							{pageLayout?.pageNumberPosition === "header-right" && pageLayout?.showPageNumbers !== false ? (
+								<span className="tabular-nums font-medium text-slate-500" style={{ fontFamily: pageLayout?.pageNumberFontFamily, fontSize: pageLayout?.pageNumberFontSize }}>{formatPageNumber(activeChapter.pageStart || 1, estimatedPages, pageLayout?.pageNumberStyle || "numeric", pageLayout?.pageNumberFormat || "number-only")}</span>
+							) : (
+								<span className="truncate max-w-[48%]" style={{ fontFamily: pageLayout?.headerFontFamily, fontSize: pageLayout?.headerFontSize }}>{headerRightText}</span>
+							)}
 						</div>
 
 						{/* Chapter Title + Rendered HTML Body */}
@@ -295,10 +374,20 @@ export default function ReaderPreview({
 
 						{/* Running Footer & Page Number */}
 						<div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 pt-3 mt-10">
-							<span>{pageLayout?.footerText || ""}</span>
-							{pageLayout?.showPageNumbers !== false && (
+							{pageLayout?.pageNumberPosition === "footer-left" && pageLayout?.showPageNumbers !== false && (
 								<span className="font-serif font-semibold text-slate-600">
-									{activeChapter.pageStart || 1}
+									{formatPageNumber(activeChapter.pageStart || 1, estimatedPages, pageLayout?.pageNumberStyle || "numeric", pageLayout?.pageNumberFormat || "number-only")}
+								</span>
+							)}
+							<span className={`${pageLayout?.pageNumberPosition === "footer-center" ? "text-left max-w-[35%]" : "text-left"}`}>{pageLayout?.footerText || ""}</span>
+							{pageLayout?.pageNumberPosition === "footer-center" && pageLayout?.showPageNumbers !== false && (
+								<span className="font-serif font-semibold text-slate-600 mx-auto">
+									{formatPageNumber(activeChapter.pageStart || 1, estimatedPages, pageLayout?.pageNumberStyle || "numeric", pageLayout?.pageNumberFormat || "number-only")}
+								</span>
+							)}
+							{pageLayout?.pageNumberPosition === "footer-right" && pageLayout?.showPageNumbers !== false && (
+								<span className="font-serif font-semibold text-slate-600">
+									{formatPageNumber(activeChapter.pageStart || 1, estimatedPages, pageLayout?.pageNumberStyle || "numeric", pageLayout?.pageNumberFormat || "number-only")}
 								</span>
 							)}
 						</div>

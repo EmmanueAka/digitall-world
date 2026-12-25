@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import {
 	COMPANY_IMPRINT,
-	COVER_BACKGROUND_PRESETS,
+	COVER_BACKGROUND_PRESETS, CoverBackgroundKey,
 	CoverDesignState,
 	CoverOverlayImage,
 	CoverThemeKey,

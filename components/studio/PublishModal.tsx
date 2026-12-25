@@ -15,7 +15,7 @@ interface PublishModalProps {
 	spineWidth: string;
 	isPublishedToStore: boolean;
 	onConfirmPublish: () => void;
-	onDownloadFile: (format: "PDF" | "EPUB" | "TXT") => void;
+	onDownloadFile: (format: "PDF" | "EPUB" | "DOCX" | "TXT") => void;
 }
 
 export default function PublishModal({
@@ -149,21 +149,23 @@ export default function PublishModal({
 							Export your formatted interior manuscript and wraparound cover files for external printing or personal distribution.
 						</p>
 
+
 						<button
 							type="button"
 							onClick={() => onDownloadFile("PDF")}
-							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
+							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group cursor-pointer"
 						>
 							<div>
 								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">
-									Print-Ready Interior + Cover (PDF)
+									Print Package: Covers (JPG) + Interior (PDF) (.ZIP)
 								</p>
 								<p className="text-xs text-slate-500">
-									300 DPI CMYK with 0.125&quot; bleed margins
+									Front &amp; back covers as JPG images + exact {trimSize} formatted interior PDF
 								</p>
 							</div>
 							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
 						</button>
+
 
 						<button
 							type="button"
@@ -183,16 +185,28 @@ export default function PublishModal({
 
 						<button
 							type="button"
-							onClick={() => onDownloadFile("TXT")}
+							onClick={() => onDownloadFile("DOCX")}
 							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
 						>
 							<div>
 								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">
-									Edited Manuscript Backup (.TXT / .DOCX)
+									Edited Manuscript (.DOCX)
 								</p>
 								<p className="text-xs text-slate-500">
-									Clean text archive with all accepted AI edits
+									Editable Word document with headings and page breaks
 								</p>
+							</div>
+							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+						</button>
+
+						<button
+							type="button"
+							onClick={() => onDownloadFile("TXT")}
+							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
+						>
+							<div>
+								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">Plain Text Manuscript (.TXT)</p>
+								<p className="text-xs text-slate-500">Clean universal text backup</p>
 							</div>
 							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
 						</button>

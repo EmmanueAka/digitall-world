@@ -25,7 +25,39 @@ import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
 import {detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
-import { exportBookAsEpub, exportBookAsPdf, exportBookAsWordDoc} from "@/utils/bookExporter";
+import {
+	exportBookAsEpub,
+	exportBookBundleAsZip,
+	exportBookAsWordDoc,
+	exportBookAsTxt,
+} from "@/utils/bookExporter";
+
+interface SavedBookProject {
+	bookTitle?: string;
+	subtitle?: string;
+	fileName?: string;
+	chapters?: Chapter[];
+	activeChapterId?: string;
+	dropCapsEnabled?: boolean;
+	bindingType?: BindingType;
+	headingStyle?: HeadingStyleKey;
+	trimSize?: TrimSize;
+	paperStock?: PaperStock;
+	pageLayout?: PageLayoutConfig;
+	lineSpacing?: number;
+	coverTheme?: CoverThemeKey;
+	coverBackground?: CoverBackgroundKey;
+	spineDesign?: SpineDesignKey;
+	coverDesign?: Partial<CoverDesignState>;
+	backBlurb?: string;
+	authorName?: string;
+	authorBio?: string;
+	retailPrice?: string;
+	isPublishedToStore?: boolean;
+	updatedAt?: number;
+}
+
+
 
 export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
@@ -247,7 +279,7 @@ export function useBookProject(projectId: string) {
 	useEffect(() => {
 		let isMounted = true;
 
-		loadProjectFromDB<Record<string, any>>(storageKey)
+		loadProjectFromDB<SavedBookProject>(storageKey)
 			.then(async (saved) => {
 				if (!isMounted || !saved) return;
 				if (saved.bookTitle) setBookTitle(saved.bookTitle);
@@ -279,20 +311,23 @@ export function useBookProject(projectId: string) {
 				if(saved.coverTheme) setCoverTheme(saved.coverTheme);
 				if(saved.coverBackground) setCoverBackground(saved.coverBackground);
 				if(saved.spineDesign) setSpineDesign(saved.spineDesign);
-				if(saved.coverDesign){
+				if (saved.coverDesign && typeof saved.coverDesign === "object") {
+
+					const savedCover = saved.coverDesign;
 					setCoverDesign((prev) => ({
 						...DEFAULT_COVER_DESIGN_STATE,
 						...prev,
-						...saved.coverDesign,
+						...savedCover,
 						zonesOverrides: {
 							...DEFAULT_COVER_DESIGN_STATE.zonesOverrides,
-							...saved.coverDesign.zonesOverrides,
+							...(savedCover.zonesOverrides || {}),
 						},
-						overlayImages: Array.isArray(saved.coverDesign.overlayImages)
-							? saved.coverDesign.overlayImages
+						overlayImages: Array.isArray(savedCover.overlayImages)
+							? savedCover.overlayImages
 							: [],
 					}));
 				}
+
 				if (typeof saved.isPublishedToStore === "boolean") {
 					setIsPublishedToStore(saved.isPublishedToStore);
 				}
@@ -332,6 +367,7 @@ export function useBookProject(projectId: string) {
 				chapters,
 				bindingType,
 				headingStyle,
+				paperStock,
 				activeChapterId,
 				dropCapsEnabled,
 				coverTheme,
@@ -339,7 +375,6 @@ export function useBookProject(projectId: string) {
 				spineDesign,
 				coverDesign,
 				trimSize,
-				paperStock,
 				pageLayout,
 				lineSpacing,
 				backBlurb,
@@ -633,7 +668,7 @@ export function useBookProject(projectId: string) {
 
 
 
-	const handleDownloadFile = async (format: "pdf" | "epub" | "docx") => {
+	const handleDownloadFile = async (format: "PDF" | "EPUB" | "DOCX" | "TXT") => {
 		const payload = {
 			bookTitle,
 			subtitle,
@@ -647,12 +682,14 @@ export function useBookProject(projectId: string) {
 			chapters,
 		};
 
-		if (format === "pdf") {
-			await exportBookAsPdf(payload);
-		} else if (format === "epub") {
+		if (format === "PDF") {
+			await exportBookBundleAsZip(payload);
+		} else if (format === "EPUB") {
 			await exportBookAsEpub(payload);
-		} else {
+		} else if (format === "DOCX") {
 			await exportBookAsWordDoc(payload);
+		} else if (format === "TXT") {
+			await exportBookAsTxt(payload);
 		}
 	};
 
