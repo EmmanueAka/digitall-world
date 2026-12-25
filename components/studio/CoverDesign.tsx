@@ -73,20 +73,20 @@ const GENRE_FILTERS: BookGenreCategory[] = [
 	"Business & Non-Fiction",
 ];
 export default function CoverDesigner({
-	                                      bookTitle,
-	                                      subtitle,
-	                                      authorName,
-	                                      authorBio,
-	                                      backBlurb,
-	                                      retailPrice,
-	                                      trimSize,
-	                                      spineWidth,
-	                                      coverTheme,
-	                                      spineDesign,
-	                                      coverBackground,
-	                                      coverDesign,
-	                                      onUpdateCoverDesign,
-                                      }: CoverDesignerProps) {
+										  bookTitle,
+										  subtitle,
+										  authorName,
+										  authorBio,
+										  backBlurb,
+										  retailPrice,
+										  trimSize,
+										  spineWidth,
+										  coverTheme,
+										  spineDesign,
+										  coverBackground,
+										  coverDesign,
+										  onUpdateCoverDesign,
+									  }: CoverDesignerProps) {
 	const [selectedGenre, setSelectedGenre] = useState<BookGenreCategory>("All");
 	const [viewMode, setViewMode] = useState<"back-focus" | "wraparound" | "3d-mockup">(
 		"wraparound"
@@ -849,132 +849,132 @@ export default function CoverDesigner({
 							</div>
 						</div>
 					)}
-				{viewMode === "3d-mockup" && (
-					<div
-						className={`w-full rounded-xl ${activeMockup.stageBgClass} py-10 px-4 sm:px-8 flex flex-col items-center justify-center gap-7 transition-colors duration-300`}
-					>
-						<div className="flex flex-wrap items-center justify-center gap-1.5 bg-white/85 backdrop-blur-xs p-1.5 rounded-full border border-slate-300/70 shadow-2xs">
-							{BOOK_MOCKUP_PRESETS.map((preset) => {
-								const isSelected = preset.key === selectedMockupKey;
-								return (
+					{viewMode === "3d-mockup" && (
+						<div
+							className={`w-full rounded-xl ${activeMockup.stageBgClass} py-10 px-4 sm:px-8 flex flex-col items-center justify-center gap-7 transition-colors duration-300`}
+						>
+							<div className="flex flex-wrap items-center justify-center gap-1.5 bg-white/85 backdrop-blur-xs p-1.5 rounded-full border border-slate-300/70 shadow-2xs">
+								{BOOK_MOCKUP_PRESETS.map((preset) => {
+									const isSelected = preset.key === selectedMockupKey;
+									return (
+										<button
+											key={preset.key}
+											type="button"
+											onClick={() => setSelectedMockupKey(preset.key)}
+											className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
+												isSelected
+													? "bg-[#0a3d62] text-white shadow-2xs"
+													: "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+											}`}
+										>
+											{preset.name}
+										</button>
+									);
+								})}
+							</div>
+
+							{activeMockup.isDuoSpread ? (
+								<div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8 py-2">
+									<div className="relative">
+										<div
+											aria-hidden="true"
+											className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
+										/>
+										<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
+											{renderFrontCover("w-[250px] sm:w-[275px]", "min-h-[400px]")}
+											<div className="absolute inset-y-0 left-0 w-3.5 bg-gradient-to-r from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+											<div className="absolute inset-y-0 left-3.5 w-[2px] bg-gradient-to-r from-black/30 to-white/35 pointer-events-none z-20" />
+											<div
+												className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
+											/>
+										</div>
+									</div>
+
+									<div className="relative">
+										<div
+											aria-hidden="true"
+											className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
+										/>
+										<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
+											{renderBackCover("w-[250px] sm:w-[275px]", "min-h-[400px]")}
+											<div className="absolute inset-y-0 right-0 w-3.5 bg-gradient-to-l from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+											<div className="absolute inset-y-0 right-3.5 w-[2px] bg-gradient-to-l from-black/30 to-white/35 pointer-events-none z-20" />
+											<div
+												className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
+											/>
+										</div>
+									</div>
+								</div>
+							) : (
+								<div
+									style={activeMockup.tiltStyle}
+									className="relative flex items-center justify-center transition-transform duration-500"
+								>
+									<div
+										aria-hidden="true"
+										className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
+									/>
+									<div
+										aria-hidden="true"
+										className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowSecondaryClass}`}
+									/>
+
+									<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
+										{mockupSide === "front" ? (
+											<div className="relative">
+												{renderFrontCover("w-[320px] sm:w-[355px]", "min-h-[515px]")}
+												<div className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+												<div className="absolute inset-y-0 left-4 w-[2px] bg-gradient-to-r from-black/30 to-white/35 pointer-events-none z-20" />
+											</div>
+										) : (
+											<div className="relative">
+												{renderBackCover("w-[320px] sm:w-[355px]", "min-h-[515px]")}
+												<div className="absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
+												<div className="absolute inset-y-0 right-4 w-[2px] bg-gradient-to-l from-black/30 to-white/35 pointer-events-none z-20" />
+											</div>
+										)}
+
+										<div
+											aria-hidden="true"
+											className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
+										/>
+										<div
+											aria-hidden="true"
+											className="absolute inset-0 border-t border-r border-white/40 pointer-events-none z-20"
+										/>
+									</div>
+								</div>
+							)}
+
+							{!activeMockup.isDuoSpread && (
+								<div className="flex items-center gap-2.5">
 									<button
-										key={preset.key}
 										type="button"
-										onClick={() => setSelectedMockupKey(preset.key)}
-										className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
-											isSelected
-												? "bg-[#0a3d62] text-white shadow-2xs"
-												: "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+										onClick={() => setMockupSide("front")}
+										className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+											mockupSide === "front"
+												? "bg-[#0a3d62] text-white shadow-sm"
+												: "bg-white/90 text-slate-700 hover:bg-white border border-slate-300"
 										}`}
 									>
-										{preset.name}
+										Front Cover Mockup
 									</button>
-								);
-							})}
+									<button
+										type="button"
+										onClick={() => setMockupSide("back")}
+										className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+											mockupSide === "back"
+												? "bg-[#0a3d62] text-white shadow-sm"
+												: "bg-white/90 text-slate-700 hover:bg-white border border-slate-300"
+										}`}
+									>
+										Back Cover Mockup
+									</button>
+								</div>
+							)}
 						</div>
-
-						{activeMockup.isDuoSpread ? (
-							<div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8 py-2">
-								<div className="relative">
-									<div
-										aria-hidden="true"
-										className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
-									/>
-									<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
-										{renderFrontCover("w-[250px] sm:w-[275px]", "min-h-[400px]")}
-										<div className="absolute inset-y-0 left-0 w-3.5 bg-gradient-to-r from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
-										<div className="absolute inset-y-0 left-3.5 w-[2px] bg-gradient-to-r from-black/30 to-white/35 pointer-events-none z-20" />
-										<div
-											className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
-										/>
-									</div>
-								</div>
-
-								<div className="relative">
-									<div
-										aria-hidden="true"
-										className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
-									/>
-									<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
-										{renderBackCover("w-[250px] sm:w-[275px]", "min-h-[400px]")}
-										<div className="absolute inset-y-0 right-0 w-3.5 bg-gradient-to-l from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
-										<div className="absolute inset-y-0 right-3.5 w-[2px] bg-gradient-to-l from-black/30 to-white/35 pointer-events-none z-20" />
-										<div
-											className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
-										/>
-									</div>
-								</div>
-							</div>
-						) : (
-							<div
-								style={activeMockup.tiltStyle}
-								className="relative flex items-center justify-center transition-transform duration-500"
-							>
-								<div
-									aria-hidden="true"
-									className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowPrimaryClass}`}
-								/>
-								<div
-									aria-hidden="true"
-									className={`absolute w-full h-full pointer-events-none ${activeMockup.shadowSecondaryClass}`}
-								/>
-
-								<div className="relative z-10 shadow-[0_2px_6px_rgba(0,0,0,0.18)] ring-1 ring-black/15">
-									{mockupSide === "front" ? (
-										<div className="relative">
-											{renderFrontCover("w-[320px] sm:w-[355px]", "min-h-[515px]")}
-											<div className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
-											<div className="absolute inset-y-0 left-4 w-[2px] bg-gradient-to-r from-black/30 to-white/35 pointer-events-none z-20" />
-										</div>
-									) : (
-										<div className="relative">
-											{renderBackCover("w-[320px] sm:w-[355px]", "min-h-[515px]")}
-											<div className="absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-black/12 via-transparent to-black/18 pointer-events-none z-20" />
-											<div className="absolute inset-y-0 right-4 w-[2px] bg-gradient-to-l from-black/30 to-white/35 pointer-events-none z-20" />
-										</div>
-									)}
-
-									<div
-										aria-hidden="true"
-										className={`absolute inset-0 pointer-events-none z-20 ${activeMockup.sheenClass}`}
-									/>
-									<div
-										aria-hidden="true"
-										className="absolute inset-0 border-t border-r border-white/40 pointer-events-none z-20"
-									/>
-								</div>
-							</div>
-						)}
-
-						{!activeMockup.isDuoSpread && (
-							<div className="flex items-center gap-2.5">
-								<button
-									type="button"
-									onClick={() => setMockupSide("front")}
-									className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-										mockupSide === "front"
-											? "bg-[#0a3d62] text-white shadow-sm"
-											: "bg-white/90 text-slate-700 hover:bg-white border border-slate-300"
-									}`}
-								>
-									Front Cover Mockup
-								</button>
-								<button
-									type="button"
-									onClick={() => setMockupSide("back")}
-									className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
-										mockupSide === "back"
-											? "bg-[#0a3d62] text-white shadow-sm"
-											: "bg-white/90 text-slate-700 hover:bg-white border border-slate-300"
-									}`}
-								>
-									Back Cover Mockup
-								</button>
-							</div>
-						)}
-					</div>
-				)}
-			</div>
+					)}
+				</div>
 			</div>
 			<div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 				<div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3">
