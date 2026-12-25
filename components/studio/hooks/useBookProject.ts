@@ -91,6 +91,7 @@ export function useBookProject(projectId: string) {
 	const [isHydrated, setIsHydrated] = useState(false);
 	const skipNextSaveRef = useRef(true);
 	const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const latestPayloadRef = useRef<Record<string, unknown>>({});
 
 	const storageKey = `digitall_book_project_${projectId}`;
 
@@ -279,7 +280,18 @@ export function useBookProject(projectId: string) {
 				if(saved.coverBackground) setCoverBackground(saved.coverBackground);
 				if(saved.spineDesign) setSpineDesign(saved.spineDesign);
 				if(saved.coverDesign){
-					setCoverDesign((prev) => ({...prev, ...saved.coverDesign}));
+					setCoverDesign((prev) => ({
+						...DEFAULT_COVER_DESIGN_STATE,
+						...prev,
+						...saved.coverDesign,
+						zonesOverrides: {
+							...DEFAULT_COVER_DESIGN_STATE.zonesOverrides,
+							...saved.coverDesign.zonesOverrides,
+						},
+						overlayImages: Array.isArray(saved.coverDesign.overlayImages)
+							? saved.coverDesign.overlayImages
+							: [],
+					}));
 				}
 				if (typeof saved.isPublishedToStore === "boolean") {
 					setIsPublishedToStore(saved.isPublishedToStore);
@@ -313,9 +325,7 @@ export function useBookProject(projectId: string) {
 
 		if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
-		saveTimerRef.current = setTimeout(async () => {
-			setSaveStatus("Saving...");
-			const payload = {
+		const payload = {
 				bookTitle,
 				subtitle,
 				fileName,
@@ -337,10 +347,14 @@ export function useBookProject(projectId: string) {
 				authorBio,
 				retailPrice,
 				isPublishedToStore,
-				updatedAt: Date.now(),
-			};
+			updatedAt: Date.now(),
+		};
 
-			await saveProjectToDB(storageKey, payload);
+		latestPayloadRef.current = payload;
+
+		saveTimerRef.current = setTimeout(async () => {
+			setSaveStatus("Saving...");
+			await saveProjectToDB(storageKey, latestPayloadRef.current);
 
 			saveTimerRef.current = setTimeout(() => {
 				setSaveStatus("Saved");
@@ -375,6 +389,29 @@ export function useBookProject(projectId: string) {
 		retailPrice,
 		isPublishedToStore,
 	]);
+
+	useEffect(() => {
+		if (!isHydrated) return;
+
+		const flushLatestPayload = () => {
+			if (Object.keys(latestPayloadRef.current).length === 0) return;
+			void saveProjectToDB(storageKey, latestPayloadRef.current);
+		};
+
+		const handleVisibilityChange = () => {
+			if (document.visibilityState === "hidden") flushLatestPayload();
+		};
+
+		window.addEventListener("pagehide", flushLatestPayload);
+		window.addEventListener("beforeunload", flushLatestPayload);
+		document.addEventListener("visibilitychange", handleVisibilityChange);
+
+		return () => {
+			window.removeEventListener("pagehide", flushLatestPayload);
+			window.removeEventListener("beforeunload", flushLatestPayload);
+			document.removeEventListener("visibilitychange", handleVisibilityChange);
+		};
+	}, [isHydrated, storageKey]);
 
 	const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];

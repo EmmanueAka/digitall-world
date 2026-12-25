@@ -200,6 +200,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 								coverBackground={studio.coverBackground}
 								coverDesign={studio.coverDesign}
 								onUpdateCoverDesign={studio.handleUpdateCoverDesign}
+								onCoverBackgroundChange={studio.setCoverBackground}
 							/>
 						</div>
 					)}
@@ -293,6 +294,9 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						authorBio={studio.authorBio}
 						onAuthorBioChange={studio.setAuthorBio}
 						coverBackground={studio.coverBackground}
+						bookTitle={studio.bookTitle}
+						coverDesign={studio.coverDesign}
+						onUpdateCoverDesign={studio.handleUpdateCoverDesign}
 						onCoverBackgroundChange={(bg) => {
 							studio.setCoverBackground(bg);
 							studio.setWorkspaceMode("cover");

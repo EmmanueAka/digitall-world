@@ -61,6 +61,7 @@ interface CoverDesignerProps {
 	coverBackground: string;
 	coverDesign?: CoverDesignState;
 	onUpdateCoverDesign?: (updates: Partial<CoverDesignState>) => void;
+	onCoverBackgroundChange?: (background: CoverBackgroundKey) => void;
 }
 
 const GENRE_FILTERS: BookGenreCategory[] = [
@@ -86,6 +87,7 @@ export default function CoverDesigner({
 										  coverBackground,
 										  coverDesign,
 										  onUpdateCoverDesign,
+					  onCoverBackgroundChange,
 									  }: CoverDesignerProps) {
 	const [selectedGenre, setSelectedGenre] = useState<BookGenreCategory>("All");
 	const [viewMode, setViewMode] = useState<"back-focus" | "wraparound" | "3d-mockup">(
@@ -100,6 +102,8 @@ export default function CoverDesigner({
 	const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
 	const [isRemoving, setIsRemoving] = useState(false);
 	const overlayInputRef = useRef<HTMLInputElement>(null);
+	const replaceOverlayInputRef = useRef<HTMLInputElement>(null);
+	const imageToolRef = useRef<HTMLDivElement>(null);
 
 	const overlayImages = coverDesign?.overlayImages || [];
 	const selectedOverlay =
@@ -153,6 +157,22 @@ export default function CoverDesigner({
 	const backBgInputRef = useRef<HTMLInputElement>(null);
 	const authorPhotoInputRef = useRef<HTMLInputElement>(null);
 
+	const readContentEditableText = (element: HTMLElement) => {
+		const html = element.innerHTML
+			.replace(/<div><br><\/div>/gi, "\n")
+			.replace(/<div>/gi, "\n")
+			.replace(/<\/div>/gi, "")
+			.replace(/<br\s*\/?>/gi, "\n")
+			.replace(/<[^>]+>/g, "")
+			.replace(/&nbsp;/gi, " ")
+			.replace(/&amp;/gi, "&")
+			.replace(/&lt;/gi, "<")
+			.replace(/&gt;/gi, ">")
+			.replace(/&quot;/gi, '"');
+
+		return html.replace(/^\n/, "").replace(/\n{3,}/g, "\n\n");
+	};
+
 	const readFileAsDataUrl = (file: File, onDone: (dataUrl: string) => void) => {
 		const reader = new FileReader();
 		reader.onload = () => {
@@ -199,7 +219,17 @@ export default function CoverDesigner({
 			selectedTemplateKey: key,
 			customBackBgUrl: null,
 			customFrontBgUrl: null,
-			zonesOverrides: tpl ? { ...tpl.zones } : {},
+			zonesOverrides: tpl
+				? {
+					...zonesOverrides,
+					...tpl.zones,
+					frontTextShadowPreset: zonesOverrides.frontTextShadowPreset,
+					frontTextShadowColor: zonesOverrides.frontTextShadowColor,
+					frontTextShadowBlur: zonesOverrides.frontTextShadowBlur,
+					frontTextShadowOffsetX: zonesOverrides.frontTextShadowOffsetX,
+					frontTextShadowOffsetY: zonesOverrides.frontTextShadowOffsetY,
+				}
+				: {},
 		});
 	};
 
@@ -234,6 +264,20 @@ export default function CoverDesigner({
 			};
 			syncOverlays([...overlayImages, newItem]);
 			setSelectedOverlayId(newItem.id);
+			setIsImageToolOpen(true);
+			requestAnimationFrame(() => {
+				imageToolRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+			});
+		});
+	};
+
+	const handleReplaceOverlayImage = (file: File) => {
+		if (!selectedOverlay) return;
+		readFileAsDataUrl(file, (dataUrl) => {
+			updateOverlay(selectedOverlay.id, {
+				src: dataUrl,
+				originalSrc: dataUrl,
+			});
 		});
 	};
 
@@ -277,6 +321,26 @@ export default function CoverDesigner({
 		customBackBgUrl ||
 		(coverBackground !== "none" ? activeBgPreset.backImageUrl : "") ||
 		(!hideTemplateArt ? activeTemplate.backBgImageUrl : "");
+
+	const getBackgroundTreatment = (side: "front" | "back") => {
+		const isFront = side === "front";
+		const opacity = (isFront ? zones.frontBackgroundOpacity : zones.backBackgroundOpacity) ?? 100;
+		const scale = (isFront ? zones.frontBackgroundScale : zones.backBackgroundScale) ?? 100;
+		const positionX = (isFront ? zones.frontBackgroundPositionX : zones.backBackgroundPositionX) ?? 50;
+		const positionY = (isFront ? zones.frontBackgroundPositionY : zones.backBackgroundPositionY) ?? 50;
+		const blur = (isFront ? zones.frontBackgroundBlur : zones.backBackgroundBlur) ?? 0;
+		const brightness = (isFront ? zones.frontBackgroundBrightness : zones.backBackgroundBrightness) ?? 100;
+		const contrast = (isFront ? zones.frontBackgroundContrast : zones.backBackgroundContrast) ?? 100;
+		const grayscale = (isFront ? zones.frontBackgroundGrayscale : zones.backBackgroundGrayscale) ?? 0;
+
+		return {
+			opacity: opacity / 100,
+			objectPosition: `${positionX}% ${positionY}%`,
+			transform: `scale(${scale / 100})`,
+			transformOrigin: `${positionX}% ${positionY}%`,
+			filter: `blur(${blur}px) brightness(${brightness}%) contrast(${contrast}%) grayscale(${grayscale}%)`,
+		};
+	};
 
 	const getSpineAppearance = () => {
 		switch (spineDesign) {
@@ -402,7 +466,41 @@ export default function CoverDesigner({
 				return (
 					<div
 						key={item.id}
-						onPointerDown={(e) => startDragOrResize(e, item, "move")}
+						tabIndex={isSelected ? 0 : -1}
+						role="button"
+						aria-label="Selected cover image. Use arrow keys to move or Delete to remove."
+						onPointerDown={(e) => {
+							setSelectedOverlayId(item.id);
+							setIsImageToolOpen(true);
+							startDragOrResize(e, item, "move");
+						}}
+						onDoubleClick={() => {
+							setSelectedOverlayId(item.id);
+							setIsImageToolOpen(true);
+							imageToolRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+						}}
+						onKeyDown={(e) => {
+							if (!isSelected) return;
+							const nudge = 1;
+							if (e.key === "Delete" || e.key === "Backspace") {
+								e.preventDefault();
+								syncOverlays(overlayImages.filter((overlay) => overlay.id !== item.id));
+								setSelectedOverlayId(null);
+								return;
+							}
+							if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+								e.preventDefault();
+								updateOverlay(item.id, {
+									xPercent: Math.max(5, Math.min(95, item.xPercent + (e.key === "ArrowLeft" ? -nudge : nudge))),
+								});
+							}
+							if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+								e.preventDefault();
+								updateOverlay(item.id, {
+									yPercent: Math.max(5, Math.min(95, item.yPercent + (e.key === "ArrowUp" ? -nudge : nudge))),
+								});
+							}
+						}}
 						style={{
 							left: `${item.xPercent}%`,
 							top: `${item.yPercent}%`,
@@ -430,13 +528,46 @@ export default function CoverDesigner({
 						/>
 
 						{isSelected && (
-							<button
-								type="button"
-								aria-label="Drag to resize image"
-								title="Drag to expand or compress"
-								onPointerDown={(e) => startDragOrResize(e, item, "resize")}
-								className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-900 shadow cursor-nwse-resize z-30"
-							/>
+							<>
+								<div
+									onPointerDown={(e) => e.stopPropagation()}
+									className="absolute left-1/2 top-[-38px] z-40 flex -translate-x-1/2 items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-[9px] font-bold text-white shadow-lg"
+								>
+									<Move className="h-3 w-3 text-amber-300" aria-hidden="true" />
+									<span>Editing</span>
+									<button
+										type="button"
+										title="Open artwork controls"
+										onClick={(e) => {
+											e.stopPropagation();
+											setIsImageToolOpen(true);
+											imageToolRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+										}}
+										className="ml-0.5 rounded bg-amber-400 p-0.5 text-slate-950"
+									>
+										<Sliders className="h-3 w-3" />
+									</button>
+									<button
+										type="button"
+										title="Delete artwork"
+										onClick={(e) => {
+											e.stopPropagation();
+											syncOverlays(overlayImages.filter((overlay) => overlay.id !== item.id));
+											setSelectedOverlayId(null);
+										}}
+										className="rounded p-0.5 text-rose-300 hover:bg-white/10"
+									>
+										<Trash2 className="h-3 w-3" />
+									</button>
+								</div>
+								<button
+									type="button"
+									aria-label="Drag to resize image"
+									title="Drag to expand or compress"
+									onPointerDown={(e) => startDragOrResize(e, item, "resize")}
+									className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-900 shadow cursor-nwse-resize z-30"
+								/>
+							</>
 						)}
 					</div>
 				);
@@ -453,6 +584,23 @@ export default function CoverDesigner({
 		const activeFontObj = allGoogleFonts.find(
 			(f) => f.name === zones.frontTitleFont
 		);
+		const titleTextShadowPreset = zones.frontTextShadowPreset || "none";
+		const titleTextShadowColor = zones.frontTextShadowColor || "#000000";
+		const titleTextShadowBlur = zones.frontTextShadowBlur ?? 6;
+		const titleTextShadowOffsetX = zones.frontTextShadowOffsetX ?? 0;
+		const titleTextShadowOffsetY = zones.frontTextShadowOffsetY ?? 3;
+		const titleTextShadow = (() => {
+			const offsetX = titleTextShadowOffsetX;
+			const offsetY = titleTextShadowPreset === "hard" ? titleTextShadowOffsetY : titleTextShadowOffsetY;
+			switch (titleTextShadowPreset) {
+				case "soft": return `${offsetX}px ${offsetY}px ${titleTextShadowBlur}px ${titleTextShadowColor}`;
+				case "hard": return `${offsetX}px ${offsetY}px 0 ${titleTextShadowColor}`;
+				case "outline": return `-${Math.max(1, titleTextShadowBlur / 3)}px -${Math.max(1, titleTextShadowBlur / 3)}px 0 ${titleTextShadowColor}, ${Math.max(1, titleTextShadowBlur / 3)}px -${Math.max(1, titleTextShadowBlur / 3)}px 0 ${titleTextShadowColor}, -${Math.max(1, titleTextShadowBlur / 3)}px ${Math.max(1, titleTextShadowBlur / 3)}px 0 ${titleTextShadowColor}, ${Math.max(1, titleTextShadowBlur / 3)}px ${Math.max(1, titleTextShadowBlur / 3)}px 0 ${titleTextShadowColor}`;
+				case "glow": return `0 0 ${titleTextShadowBlur}px ${titleTextShadowColor}`;
+				default: return "none";
+			}
+		})();
+
 		const titleFontFamily = activeFontObj
 			? activeFontObj.cssFamily
 			: `'${zones.frontTitleFont || "Playfair Display"}', Georgia, serif`;
@@ -475,6 +623,7 @@ export default function CoverDesigner({
 						key={resolvedFrontBg}
 						src={resolvedFrontBg}
 						alt={`${activePreset.name} Front Cover`}
+						style={getBackgroundTreatment("front")}
 						onLoad={(e) => {
 							e.currentTarget.style.display = "block";
 						}}
@@ -492,17 +641,25 @@ export default function CoverDesigner({
 					<div
 						contentEditable
 						suppressContentEditableWarning
+						onInput={(e) =>
+							onUpdateCoverDesign?.({
+								titleOverride: readContentEditableText(e.currentTarget),
+							})
+						}
 						onBlur={(e) =>
 							onUpdateCoverDesign?.({
-								titleOverride: e.currentTarget.textContent || "",
+								titleOverride: readContentEditableText(e.currentTarget),
 							})
 						}
 						style={{
 							color: zones.frontTitleColor,
 							fontFamily: titleFontFamily,
 							fontSize: `${zones.frontTitleSizePx}px`,
+							minHeight: `${zones.frontTitleSizePx * 1.25}px`,
+							whiteSpace: "pre-line",
+							textShadow: titleTextShadow,
 						}}
-						className="w-full max-w-full break-words [overflow-wrap:anywhere] whitespace-pre-line font-extrabold uppercase tracking-wide leading-tight outline-none focus:ring-1 focus:ring-white/60 rounded px-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] cursor-text"
+						className="w-full max-w-full break-words [overflow-wrap:anywhere] whitespace-pre-line font-extrabold uppercase tracking-wide leading-tight outline-none focus:ring-1 focus:ring-white/60 rounded px-1 cursor-text"
 					>
 						{editableTitle}
 					</div>
@@ -510,16 +667,22 @@ export default function CoverDesigner({
 					<div
 						contentEditable
 						suppressContentEditableWarning
+						onInput={(e) =>
+							onUpdateCoverDesign?.({
+								subtitleOverride: readContentEditableText(e.currentTarget),
+							})
+						}
 						onBlur={(e) =>
 							onUpdateCoverDesign?.({
-								subtitleOverride: e.currentTarget.textContent || "",
+								subtitleOverride: readContentEditableText(e.currentTarget),
 							})
 						}
 						style={{
 							color: zones.frontSubtitleColor,
 							fontSize: `${zones.frontSubtitleSizePx}px`,
+							textShadow: titleTextShadow,
 						}}
-						className="w-full max-w-full break-words [overflow-wrap:anywhere] whitespace-preline font-medium mt-2 leading-snug outline-none focus:ring-1 focus:ring-white/60 rounded px-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] cursor-text empty:before:content-['Click_to_add_subtitle'] empty:before:opacity-50"
+						className="w-full max-w-full break-words [overflow-wrap:anywhere] whitespace-preline font-medium mt-2 leading-snug outline-none focus:ring-1 focus:ring-white/60 rounded px-1 cursor-text empty:before:content-['Click_to_add_subtitle'] empty:before:opacity-50"
 					>
 						{editableSubtitle}
 					</div>
@@ -533,13 +696,18 @@ export default function CoverDesigner({
 					<div
 						contentEditable
 						suppressContentEditableWarning
+						onInput={(e) =>
+							onUpdateCoverDesign?.({
+								authorOverride: e.currentTarget.textContent || "",
+							})
+						}
 						onBlur={(e) =>
 							onUpdateCoverDesign?.({
 								authorOverride: e.currentTarget.textContent || "",
 							})
 						}
-						style={{ color: zones.frontAuthorColor }}
-						className="w-full max-w-full break-words whitespace-preline text-xs sm:text-sm font-bold uppercase tracking-[0.22em] outline-none focus:ring-1 focus:ring-white/60 rounded px-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.5)] cursor-text"
+						style={{ color: zones.frontAuthorColor, textShadow: titleTextShadow }}
+						className="w-full max-w-full break-words whitespace-preline text-xs sm:text-sm font-bold uppercase tracking-[0.22em] outline-none focus:ring-1 focus:ring-white/60 rounded px-1 cursor-text"
 					>
 						{editableAuthor}
 					</div>
@@ -569,6 +737,7 @@ export default function CoverDesigner({
 					key={resolvedBackBg}
 					src={resolvedBackBg}
 					alt={`${activeBgPreset.name} Back Cover`}
+					style={getBackgroundTreatment("back")}
 					onLoad={(e) => {
 						e.currentTarget.style.display = "block";
 					}}
@@ -976,8 +1145,8 @@ export default function CoverDesigner({
 					)}
 				</div>
 			</div>
-			<div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-				<div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3">
+			<div className="hidden" aria-hidden="true">
+				<div className="hidden">
 					<input
 						ref={overlayInputRef}
 						type="file"
@@ -989,6 +1158,17 @@ export default function CoverDesigner({
 									f,
 									viewMode === "back-focus" ? "back" : "front"
 								);
+							e.target.value = "";
+						}}
+						className="hidden"
+					/>
+					<input
+						ref={replaceOverlayInputRef}
+						type="file"
+						accept="image/*"
+						onChange={(e) => {
+							const file = e.target.files?.[0];
+							if (file) handleReplaceOverlayImage(file);
 							e.target.value = "";
 						}}
 						className="hidden"
@@ -1027,6 +1207,14 @@ export default function CoverDesigner({
 										<div className="flex items-center gap-1.5">
 											<button
 												type="button"
+												onClick={() => replaceOverlayInputRef.current?.click()}
+												className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold transition"
+											>
+												<ImagePlus className="w-3.5 h-3.5" />
+												Replace
+											</button>
+											<button
+												type="button"
 												disabled={isRemoving}
 												onClick={() => handleRemoveSelectedBg()}
 												className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold disabled:opacity-50 transition"
@@ -1061,6 +1249,40 @@ export default function CoverDesigner({
 									)}
 								</div>
 
+								{overlayImages.length > 0 && (
+									<div className="flex gap-2 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
+										{overlayImages.map((overlay) => {
+											const isSelected = overlay.id === selectedOverlayId;
+											return (
+												<button
+													key={overlay.id}
+													type="button"
+													onClick={() => {
+														setSelectedOverlayId(overlay.id);
+														setIsImageToolOpen(true);
+													}}
+													className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-md border-2 bg-white transition ${
+														isSelected
+															? "border-amber-400 ring-2 ring-amber-100"
+															: "border-slate-200 hover:border-[#0a3d62]"
+													}`}
+													title={`Edit ${overlay.targetSide} cover image`}
+												>
+													<img
+														src={overlay.src}
+														alt="Cover artwork thumbnail"
+														className="h-full w-full object-contain"
+														draggable={false}
+													/>
+													<span className="absolute bottom-0 left-0 right-0 bg-slate-900/75 px-1 py-0.5 text-[8px] font-bold uppercase text-white">
+														{overlay.targetSide}
+													</span>
+												</button>
+											);
+										})}
+									</div>
+								)}
+
 								{selectedOverlay ? (
 									<div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
 										<label className="flex flex-col gap-1">
@@ -1089,6 +1311,36 @@ export default function CoverDesigner({
 													}
 												}}
 												className="accent-amber-600"
+											/>
+										</label>
+
+										<label className="flex flex-col gap-1">
+											<div className="flex justify-between text-[11px]">
+												<span className="font-semibold text-slate-700">Horizontal Position</span>
+												<span className="tabular-nums text-slate-500">{Math.round(selectedOverlay.xPercent)}%</span>
+											</div>
+											<input
+												type="range"
+												min={5}
+												max={95}
+												value={selectedOverlay.xPercent}
+												onChange={(e) => updateOverlay(selectedOverlay.id, { xPercent: Number(e.target.value) })}
+												className="accent-[#0a3d62]"
+											/>
+										</label>
+
+										<label className="flex flex-col gap-1">
+											<div className="flex justify-between text-[11px]">
+												<span className="font-semibold text-slate-700">Vertical Position</span>
+												<span className="tabular-nums text-slate-500">{Math.round(selectedOverlay.yPercent)}%</span>
+											</div>
+											<input
+												type="range"
+												min={5}
+												max={95}
+												value={selectedOverlay.yPercent}
+												onChange={(e) => updateOverlay(selectedOverlay.id, { yPercent: Number(e.target.value) })}
+												className="accent-[#0a3d62]"
 											/>
 										</label>
 
@@ -1193,14 +1445,14 @@ export default function CoverDesigner({
 							</div>
 						)}
 					</div>
-					<div className="flex items-center justify-between">
-						<h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-							Designer Cover &amp; Back-Cover Templates
-						</h3>
-						<span className="text-[11px] text-slate-500">
-							{filteredTemplates.length} designs
-						</span>
-					</div>
+					<details open className="rounded-lg border border-slate-200 bg-slate-50/60">
+						<summary className="cursor-pointer list-none px-3 py-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-700">
+							<span>Designer Cover &amp; Back-Cover Templates</span>
+							<span className="text-[11px] font-normal normal-case text-slate-500">
+								{filteredTemplates.length} designs
+							</span>
+						</summary>
+						<div className="border-t border-slate-200 p-2.5">
 
 					<div className="flex flex-wrap gap-1.5">
 						{GENRE_FILTERS.map((genre) => (
@@ -1278,11 +1530,13 @@ export default function CoverDesigner({
 							);
 						})}
 					</div>
-				</div>
-				<div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3 text-xs">
-					<h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-						Cover Typography &amp; Text Placement
-					</h3>
+						</div>
+					</details>
+				<div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col gap-3 text-xs">
+					<details open>
+						<summary className="cursor-pointer list-none pb-3 text-xs font-bold uppercase tracking-wider text-slate-700">
+							Cover Typography &amp; Text Placement
+						</summary>
 
 					<div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col gap-2">
 						<span className="text-[11px] font-semibold text-slate-700">
@@ -1309,7 +1563,8 @@ export default function CoverDesigner({
 						{(resolvedFrontBg || resolvedBackBg || customFrontBgUrl || customBackBgUrl) && (
 							<button
 								type="button"
-								onClick={() =>
+								onClick={() => {
+									onCoverBackgroundChange?.("none");
 									onUpdateCoverDesign?.({
 										customFrontBgUrl: null,
 										customBackBgUrl: null,
@@ -1317,8 +1572,8 @@ export default function CoverDesigner({
 											...zonesOverrides,
 											hideTemplateArt: true,
 										},
-									})
-								}
+									});
+								}}
 								className="self-end inline-flex items-center gap-1 text-[10px] text-rose-600 hover:underline"
 							>
 								<Trash2 className="w-3 h-3" /> Remove Cover Art (Pure Color)
@@ -1330,24 +1585,24 @@ export default function CoverDesigner({
 						<span className="text-[11px] font-semibold text-slate-700">
 							Edit Cover Text (Or Click Directly on the Cover)
 						</span>
-						<input
-							type="text"
+						<textarea
+							rows={2}
 							value={editableTitle}
 							onChange={(e) =>
 								onUpdateCoverDesign?.({ titleOverride: e.target.value })
 							}
 							placeholder="Book Title"
-							className="border border-slate-200 bg-white rounded-md px-2.5 py-1.5 text-slate-900 font-semibold focus:outline-none focus:border-[#0a3d62]"
+							className="resize-y border border-slate-200 bg-white rounded-md px-2.5 py-1.5 text-slate-900 font-semibold whitespace-pre-wrap focus:outline-none focus:border-[#0a3d62]"
 						/>
 						<div className="grid grid-cols-2 gap-2">
-							<input
-								type="text"
+							<textarea
+								rows={2}
 								value={editableSubtitle}
 								onChange={(e) =>
 									onUpdateCoverDesign?.({ subtitleOverride: e.target.value })
 								}
 								placeholder="Subtitle"
-								className="border border-slate-200 bg-white rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:border-[#0a3d62]"
+								className="resize-y border border-slate-200 bg-white rounded-md px-2 py-1 text-slate-700 whitespace-pre-wrap focus:outline-none focus:border-[#0a3d62]"
 							/>
 							<input
 								type="text"
@@ -1606,8 +1861,10 @@ export default function CoverDesigner({
 							</button>
 						</div>
 					</div>
+					</details>
 				</div>
 			</div>
+		</div>
 		</div>
 	);
 }

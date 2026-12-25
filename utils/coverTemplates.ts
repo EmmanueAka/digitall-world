@@ -22,6 +22,27 @@ export interface CoverTextZoneConfig {
 	backTextColor: string;
 	backAccentColor: string;
 	backTextBackdrop?: boolean;
+	frontTextShadowPreset?: "none" | "soft" | "hard" | "outline" | "glow";
+	frontTextShadowColor?: string;
+	frontTextShadowBlur?: number;
+	frontTextShadowOffsetX?: number;
+	frontTextShadowOffsetY?: number;
+	frontBackgroundOpacity?: number;
+	frontBackgroundScale?: number;
+	frontBackgroundPositionX?: number;
+	frontBackgroundPositionY?: number;
+	frontBackgroundBlur?: number;
+	frontBackgroundBrightness?: number;
+	frontBackgroundContrast?: number;
+	frontBackgroundGrayscale?: number;
+	backBackgroundOpacity?: number;
+	backBackgroundScale?: number;
+	backBackgroundPositionX?: number;
+	backBackgroundPositionY?: number;
+	backBackgroundBlur?: number;
+	backBackgroundBrightness?: number;
+	backBackgroundContrast?: number;
+	backBackgroundGrayscale?: number;
 	hideTemplateArt?: boolean;
 }
 

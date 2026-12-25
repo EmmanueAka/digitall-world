@@ -9,6 +9,7 @@ import {
 	CoverBackgroundKey,
 	SpineDesignKey,
 	CoverThemeKey,
+	CoverDesignState,
 	HeadingStyleKey,
 	InspectorTab,
 	PaperStock,
@@ -62,6 +63,9 @@ interface StudioInspectorProps {
 	onAuthorNameChange: (val: string) => void;
 	authorBio: string;
 	onAuthorBioChange: (val: string) => void;
+	bookTitle: string;
+	coverDesign?: CoverDesignState;
+	onUpdateCoverDesign?: (updates: Partial<CoverDesignState>) => void;
 	onInsertBlock?: (
 		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
 	) => void;
@@ -104,7 +108,10 @@ export default function StudioInspector({
 											spineDesign,
 											onCoverBackgroundChange,
 											onSpineDesignChange,
-											coverBackground
+											coverBackground,
+								coverDesign,
+								bookTitle,
+								onUpdateCoverDesign
                                         }: StudioInspectorProps) {
 	return (
 		<aside className="bg-white border-l border-slate-200 flex flex-col">
@@ -193,6 +200,9 @@ export default function StudioInspector({
 					onAuthorNameChange={onAuthorNameChange}
 					authorBio={authorBio}
 					onAuthorBioChange={onAuthorBioChange}
+					bookTitle={bookTitle}
+					coverDesign={coverDesign}
+					onUpdateCoverDesign={onUpdateCoverDesign}
 				/>
 			)}
 		</aside>

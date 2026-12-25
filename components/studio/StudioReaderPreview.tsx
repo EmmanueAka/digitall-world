@@ -160,7 +160,7 @@ export default function ReaderPreview({
 										}}
 										className="text-sm font-extrabold uppercase leading-snug tracking-wide drop-shadow"
 									>
-										{displayTitle}
+										<span className="whitespace-pre-line">{displayTitle}</span>
 									</p>
 									{displaySubtitle && (
 										<p
@@ -169,7 +169,7 @@ export default function ReaderPreview({
 											}}
 											className="text-[10px] mt-1 line-clamp-2 drop-shadow"
 										>
-											{displaySubtitle}
+											<span className="whitespace-pre-line">{displaySubtitle}</span>
 										</p>
 									)}
 								</div>
@@ -237,9 +237,9 @@ export default function ReaderPreview({
 								<BookOpen className="w-3.5 h-3.5" />
 								Bookstore Listing &amp; Jacket Proof
 							</span>
-							<h2 className="text-2xl font-bold text-slate-900">{displayTitle}</h2>
+							<h2 className="whitespace-pre-line text-2xl font-bold text-slate-900">{displayTitle}</h2>
 							{displaySubtitle && (
-								<p className="text-sm font-medium text-slate-500">{displaySubtitle}</p>
+								<p className="whitespace-pre-line text-sm font-medium text-slate-500">{displaySubtitle}</p>
 							)}
 							<p className="text-sm text-slate-700 font-medium">By {displayAuthor}</p>
 							<p className="text-sm text-slate-600 leading-relaxed mt-1 whitespace-pre-line">
