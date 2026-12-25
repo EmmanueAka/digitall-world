@@ -79,7 +79,7 @@ export default function StudioHeader({
 									<>
 										<span>•</span>
 										<span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded font-medium">
-											Live in Bookstore
+											Live
 										</span>
 									</>
 								)}
