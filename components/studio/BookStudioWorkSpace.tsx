@@ -85,6 +85,19 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					studio.handleRunAIScan();
 				}}
 				onOpenPublishModal={() => studio.setIsPublishModalOpen(true)}
+				onSaveProject={async () => {
+					if(!studio.currentUser) {
+						setPendingActionAfterAuth({
+							fn: async () => {
+								await studio.archiveWorkingManuscriptToR2();
+							},
+						});
+						setIsAuthModalOpen(true);
+						return
+					}
+					await studio.syncNowToCloud();
+					await studio.archiveWorkingManuscriptToR2();
+				}}
 			/>
 
 			<nav aria-label="Studio panels" className="lg:hidden grid grid-cols-5 gap-1 border-b border-slate-200 bg-white p-2">
@@ -443,8 +456,10 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					setPendingActionAfterAuth(() => resumeAction);
 					setIsAuthModalOpen(true);
 				}}
-				onConfirmPublish={() => {
+				onConfirmPublish={ async () => {
+					await studio.archiveWorkingManuscriptToR2();
 					studio.setIsPublishedToStore(true);
+					await studio.syncNowToCloud();
 					studio.setIsPublishModalOpen(false);
 				}}
 

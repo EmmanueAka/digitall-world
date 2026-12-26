@@ -23,7 +23,7 @@ import {
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
 import {CHAPTER_PATTERN, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
-import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
+import {resolveMediaUrlsInHtml, uploadBlobToCloudflareR2} from "@/utils/mediaStore";
 import {detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
 import { createClient } from "@/utils/supabase/client";
 import { loadProjectFromCloudOrLocal, saveProjectToCloudOrLocal} from "@/utils/projectStorage";
@@ -107,6 +107,8 @@ export function useBookProject(projectId: string) {
 		hideNumberOnFirstPage: false,
 	});
 
+	const isCloudDirtyRef = useRef(false);
+
 	const [coverBackground, setCoverBackground] = useState<CoverBackgroundKey>("royal-navy")
 	const [spineDesign, setSpineDesign] = useState<SpineDesignKey>("classic-solid")
 
@@ -125,6 +127,7 @@ export function useBookProject(projectId: string) {
 	const [isPublishedToStore, setIsPublishedToStore] = useState(false);
 
 	const [coverDesign, setCoverDesign] = useState<CoverDesignState>(DEFAULT_COVER_DESIGN_STATE)
+	const [sourceFileUrl, setSourceFileUrl] = useState<string | null>(null)
 
 
 	// Track whether localStorage restoration has committed to state
@@ -159,6 +162,61 @@ export function useBookProject(projectId: string) {
 
 	const hasSpine = bindingType === "perfect-bound" || bindingType === "casebound-hard";
 	const spineWidth = hasSpine ? (estimatedPages * (paperStock === "60# Cream" ? 0.00225 : 0.002)).toFixed(2) : "0.00";
+
+
+	const archiveWorkingManuscriptToR2 = async (): Promise<string | null> => {
+		// If the original uploaded file was already archived to R2, keep it unless chapters were edited
+		const snapshotPayload = {
+			projectId,
+			bookTitle,
+			subtitle,
+			authorName,
+			trimSize,
+			paperStock,
+			lineSpacing,
+			headingStyle,
+			pageLayout,
+			coverDesign,
+			chapters,
+			archivedAt: new Date().toISOString(),
+		};
+
+		const jsonBlob = new Blob([JSON.stringify(snapshotPayload, null, 2)], {
+			type: "application/json",
+		});
+		const safeTitle = (bookTitle || "Manuscript").replace(/[^a-zA-Z0-9_-]/g, "_");
+		const r2ManuscriptUrl = await uploadBlobToCloudflareR2(
+			jsonBlob,
+			`${safeTitle}_manuscript_snapshot.json`,
+			"manuscript-snapshots"
+		);
+
+		if (r2ManuscriptUrl) {
+			setSourceFileUrl(r2ManuscriptUrl);
+			const supabase = createClient();
+			const {
+				data: { user },
+			} = await supabase.auth.getUser();
+
+			if (user) {
+				const { error } = await supabase.from("book_projects").upsert(
+					{
+						id: projectId,
+						user_id: user.id,
+						book_title: bookTitle || "Untitled Manuscript",
+						source_file_url: r2ManuscriptUrl,
+						updated_at: new Date().toISOString(),
+					},
+					{ onConflict: "id" }
+				);
+				if (error) console.error("[Supabase] Failed to save source_file_url:", error.message);
+			}
+		}
+
+		return r2ManuscriptUrl;
+
+	};
+
 
 	const handleApplyBookTemplate = (templateKey: BookTemplateKey) => {
 		const tpl = BOOK_INTERIOR_TEMPLATES.find((t) => t.key === templateKey);
@@ -375,55 +433,49 @@ export function useBookProject(projectId: string) {
 	}
 
 // 2. Debounced persistence to IndexedDB 1s after user stops editing
+	// 2. Debounced persistence to local IndexedDB 1s after user stops editing (Zero Supabase egress while typing)
 	useEffect(() => {
 		if (!isHydrated) return;
+
+		const payload: Record<string, unknown> = {
+			bookTitle,
+			subtitle,
+			fileName,
+			chapters,
+			bindingType,
+			headingStyle,
+			paperStock,
+			activeChapterId,
+			dropCapsEnabled,
+			coverTheme,
+			coverBackground,
+			spineDesign,
+			coverDesign,
+			trimSize,
+			pageLayout,
+			lineSpacing,
+			backBlurb,
+			authorName,
+			authorBio,
+			retailPrice,
+			isPublishedToStore,
+			allowAiLearning,
+			updatedAt: Date.now(),
+		};
+
+		latestPayloadRef.current = payload;
 
 		if (skipNextSaveRef.current) {
 			skipNextSaveRef.current = false;
 			return;
 		}
 
-		if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-
-		const payload = {
-				bookTitle,
-				subtitle,
-				fileName,
-				chapters,
-				bindingType,
-				headingStyle,
-				paperStock,
-				activeChapterId,
-				dropCapsEnabled,
-				coverTheme,
-				coverBackground,
-				spineDesign,
-				coverDesign,
-				trimSize,
-				pageLayout,
-				lineSpacing,
-				backBlurb,
-				authorName,
-				authorBio,
-				retailPrice,
-				isPublishedToStore,
-				allowAiLearning,
-				updatedAt: Date.now(),
-		};
-
-		latestPayloadRef.current = payload;
-
-		if (skipNextSaveRef.current){
-			skipNextSaveRef.current = false;
-			return;
-		}
-
+		isCloudDirtyRef.current = true;
 		if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
 		saveTimerRef.current = setTimeout(async () => {
 			setSaveStatus("Saving...");
-			await saveProjectToCloudOrLocal(projectId, latestPayloadRef.current);
-
+			await saveProjectToDB(`digitall_book_project_${projectId}`, latestPayloadRef.current);
 			saveTimerRef.current = setTimeout(() => {
 				setSaveStatus("Saved");
 			}, 400);
@@ -433,6 +485,7 @@ export function useBookProject(projectId: string) {
 			if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 		};
 	}, [
+
 		isHydrated,
 		storageKey,
 		bookTitle,
@@ -462,27 +515,27 @@ export function useBookProject(projectId: string) {
 	]);
 
 	useEffect(() => {
-		if (!isHydrated) return;
+		if(!isHydrated) return;
 
-		const flushLatestPayload = () => {
+		const flushCloudIfDirty = () => {
+			if (!isCloudDirtyRef.current || !currentUser) return;
 			if (Object.keys(latestPayloadRef.current).length === 0) return;
-			void saveProjectToDB(projectId, latestPayloadRef.current);
-		};
-
+			isCloudDirtyRef.current = false;
+			void saveProjectToCloudOrLocal(projectId, latestPayloadRef.current)
+		}
 		const handleVisibilityChange = () => {
-			if (document.visibilityState === "hidden") flushLatestPayload();
-		};
+			if (document.visibilityState === 'hidden') flushCloudIfDirty()
+		}
 
-		window.addEventListener("pagehide", flushLatestPayload);
-		window.addEventListener("beforeunload", flushLatestPayload);
+		window.addEventListener("pagehide", flushCloudIfDirty);
 		document.addEventListener("visibilitychange", handleVisibilityChange);
 
 		return () => {
-			window.removeEventListener("pagehide", flushLatestPayload);
-			window.removeEventListener("beforeunload", flushLatestPayload);
-			document.removeEventListener("visibilitychange", handleVisibilityChange);
+			window.removeEventListener("pagehide", flushCloudIfDirty);
+			document.removeEventListener("visibilitychange", handleVisibilityChange)
 		};
-	}, [isHydrated, projectId]);
+
+	}, [isHydrated, projectId, currentUser]);
 
 	const syncNowToCloud = async () => {
 		setSaveStatus("Saving...");
@@ -493,6 +546,7 @@ export function useBookProject(projectId: string) {
 		};
 		latestPayloadRef.current = snapshot;
 		await saveProjectToCloudOrLocal(projectId, snapshot)
+		isCloudDirtyRef.current = false;
 		setSaveStatus("Saved")
 	}
 
@@ -717,27 +771,39 @@ export function useBookProject(projectId: string) {
 
 
 	const handleDownloadFile = async (format: "PDF" | "EPUB" | "DOCX" | "TXT") => {
-		const payload = {
-			bookTitle,
-			subtitle,
-			authorName,
-			backBlurb,
-			trimSize,
-			lineSpacing,
-			dropCapsEnabled,
-			pageLayout,
-			coverDesign,
-			chapters,
-		};
+		setSaveStatus("Saving...");
+		try {
+			await archiveWorkingManuscriptToR2();
 
-		if (format === "PDF") {
-			await exportBookBundleAsZip(payload);
-		} else if (format === "EPUB") {
-			await exportBookAsEpub(payload);
-		} else if (format === "DOCX") {
-			await exportBookAsWordDoc(payload);
-		} else if (format === "TXT") {
-			await exportBookAsTxt(payload);
+			const payload = {
+				projectId,
+				bookTitle,
+				subtitle,
+				authorName,
+				backBlurb,
+				trimSize,
+				paperStock,
+				headingStyle,
+				coverTheme,
+				coverBackground,
+				lineSpacing,
+				dropCapsEnabled,
+				pageLayout,
+				coverDesign,
+				chapters,
+			};
+
+			if (format === "PDF") {
+				await exportBookBundleAsZip(payload);
+			} else if (format === "EPUB") {
+				await exportBookAsEpub(payload);
+			} else if (format === "DOCX") {
+				await exportBookAsWordDoc(payload);
+			} else if (format === "TXT") {
+				await exportBookAsTxt(payload);
+			}
+		} finally {
+			setSaveStatus("Saved");
 		}
 	};
 
@@ -815,5 +881,8 @@ export function useBookProject(projectId: string) {
 		coverBackground,
 		spineDesign,
 		handleAIAutoEdit,
+		archiveWorkingManuscriptToR2,
 	};
 }
+
+

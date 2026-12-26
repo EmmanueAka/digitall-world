@@ -11,6 +11,8 @@ import {
 	Palette,
 	Eye,
 	Loader2,
+	Save,
+	Cast
 } from "lucide-react";
 import { InspectorTab, WorkspaceMode } from "./types";
 import { useRouter } from "next/navigation";
@@ -27,6 +29,8 @@ interface StudioHeaderProps {
 	onUploadClick: () => void;
 	onRunAIScan: () => void;
 	onOpenPublishModal: () => void;
+	onSaveProject?: () => void;
+	saveStatus?: "Saved" | "Saving..." | "AI Scanning..."
 }
 
 export default function StudioHeader({
@@ -40,6 +44,8 @@ export default function StudioHeader({
 	                                     onUploadClick,
 	                                     onRunAIScan,
 	                                     onOpenPublishModal,
+										 saveStatus = "Saved",
+										 onSaveProject
                                      }: StudioHeaderProps) {
 	const router = useRouter();
 	const handleBack = () => {
@@ -49,6 +55,7 @@ export default function StudioHeader({
 			router.push("/");
 		}
 	};
+
 
 	return (
 		<header className="sticky top-0 z-30 bg-[#0a3d62] text-white border-b border-slate-200 px-3 sm:px-6 py-2 sm:py-3">
@@ -130,6 +137,17 @@ export default function StudioHeader({
 
 				{/* Right: Primary Studio Actions */}
 				<div className="flex items-center justify-end gap-2 shrink-0 self-end sm:self-auto">
+					<button
+						type="button"
+						onClick={onSaveProject}
+						disabled={saveStatus === "Saving..."}
+						className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white border border-white/20 rounded-md text-sm font-medium px-3 py-1.5 transition cursor-pointer"
+					>
+						<Save className="w-4 h-4 text-amber-300" />
+						<span className="hidden sm:inline text-[6px]">
+						{saveStatus === "Saving..." ? "Saving..." : "Save"}
+					</span>
+					</button>
 					<button
 						type="button"
 						onClick={onUploadClick}

@@ -136,10 +136,7 @@ export async function resolveMediaUrlsInHtml(html: string): Promise<string> {
 			});
 			if (record?.blob) {
 				// Automatically migrate legacy local IndexedDB image up to Cloudflare R2
-				const migratedR2Url = await uploadBlobToCloudflareR2(
-					record.blob,
-					`${mediaId}.webp`
-				);
+				const migratedR2Url = await uploadBlobToCloudflareR2(record.blob, `${mediaId}.webp`);
 				url = migratedR2Url || URL.createObjectURL(record.blob);
 				objectUrlCache.set(mediaId, url);
 			}
@@ -154,35 +151,61 @@ export async function resolveMediaUrlsInHtml(html: string): Promise<string> {
 
 export async function uploadBlobToCloudflareR2(
 	blob: Blob,
-	fileName: `${any}.webp`,
+	fileName = "asset.webp",
 	folder = "manuscript-media"
-): Promise<string | null>{
+): Promise<string | null> {
+	const contentType = blob.type || "application/octet-stream";
+
 	try {
-		const contentType = blob.type || "image/webp";
 		const presignRes = await fetch("/api/storage/presign", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ fileName, contentType, folder})
+			body: JSON.stringify({ fileName, contentType, folder }),
 		});
 
-		if (!presignRes.ok) return null;
+		if (presignRes.ok) {
+			const { uploadUrl, publicUrl } = (await presignRes.json()) as {
+				uploadUrl?: string;
+				publicUrl?: string;
+			};
 
-		const { uploadUrl, publicUrl } = (await presignRes.json()) as {
-			uploadUrl?: string;
-			publicUrl?: string;
-		};
+			if (publicUrl && uploadUrl) {
+				const uploadRes = await fetch(uploadUrl, {
+					method: "PUT",
+					headers: { "Content-Type": contentType },
+					body: blob,
+				});
 
-		if (!publicUrl || !uploadUrl) return null;
+				if (uploadRes.ok) {
+					return publicUrl;
+				}
+			}
+		}
+	} catch (err) {
+		console.warn("[R2 Upload] Direct PUT failed, falling back to server upload:", err);
+	}
 
-		const uploadRes = await fetch(uploadUrl, {
-			method: "PUT",
-			headers: { "Content-Type": contentType },
-			body: blob
-		})
+	// Fallback: upload via Next.js API route
+	try {
+		const formData = new FormData();
+		formData.append("file", blob, fileName);
+		formData.append("fileName", fileName);
+		formData.append("folder", folder);
 
-		return uploadRes.ok ? publicUrl : null;
-	}catch{
+		const serverRes = await fetch("/api/storage/upload", {
+			method: "POST",
+			body: formData,
+		});
+
+		if (!serverRes.ok) {
+			console.error("[R2 Upload] Server upload failed:", serverRes.status);
+			return null;
+		}
+
+		const { publicUrl } = (await serverRes.json()) as { publicUrl?: string };
+		return publicUrl ?? null;
+	} catch (err) {
+		console.error("[R2 Upload] Fallback upload error:", err);
 		return null;
 	}
 }
-

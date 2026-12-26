@@ -8,9 +8,10 @@ import {
 	TrimSize,
 } from "@/components/studio/types";
 import { getPageGeometry } from "./pageDimension";
-import { resolveMediaUrlsInHtml } from "./mediaStore";
+import {resolveMediaUrlsInHtml, uploadBlobToCloudflareR2} from "./mediaStore";
 import { formatPageNumber} from "@/utils/pageNumbering";
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, PageBreak } from "docx";
+import {createClient} from "@/utils/supabase/client";
 
 export interface ExportBookPayload {
 	bookTitle: string;
@@ -27,6 +28,7 @@ export interface ExportBookPayload {
 	pageLayout: PageLayoutConfig;
 	coverDesign?: CoverDesignState;
 	chapters: Chapter[];
+	projectId?: string;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -310,6 +312,37 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 	document.body.removeChild(a);
 	URL.revokeObjectURL(url);
 }
+
+async function archiveExportToR2(
+	blob: Blob,
+	filename: string,
+	projectId?: string,
+	column: "export_zip_url" | "export_epub_url" = "export_zip_url"
+): Promise<string | null> {
+	const r2Url = await uploadBlobToCloudflareR2(blob, filename, "exports")
+	if (r2Url && projectId){
+		const supabase = createClient();
+		const { data: {user},} = await supabase.auth.getUser();
+
+		if(user){
+			const { error} = await supabase
+				.from("book_projects")
+				.upsert({
+					id: projectId,
+					user_id: user.id,
+					[column]: r2Url,
+					updated_at: new Date().toISOString(),
+				},
+					{onConflict: "id"}
+					);
+			if (error){
+				console.error(`[Supabase] Failed ro save ${column}:`, error.message);
+			}
+		}
+	}
+	return r2Url;
+}
+
 export async function exportBookAsTxt(payload: ExportBookPayload): Promise<void> {
 	const plainText = payload.chapters
 		.map((chapter) => {
@@ -567,7 +600,11 @@ export async function exportBookAsEpub(payload: ExportBookPayload): Promise<void
 		type: "blob",
 		mimeType: "application/epub+zip",
 	});
-	triggerBlobDownload(epubBlob, `${displayTitle.replace(/\s+/g, "_")}.epub`);
+
+	const epubFilename = `${sanitizeFilename(displayTitle)}.epub`;
+	triggerBlobDownload(epubBlob, epubFilename);
+	await archiveExportToR2(epubBlob, epubFilename, payload.projectId, "export_epub_url");
+
 }
 
 
@@ -650,5 +687,7 @@ export async function exportBookBundleAsZip(payload: ExportBookPayload): Promise
 
 	// 3. Download the combined ZIP folder
 	const zipBlob = await zip.generateAsync({ type: "blob" });
-	triggerBlobDownload(zipBlob, `${safeName}_Print_Package.zip`);
+	const zipFilename = `${safeName}_Print_Package.zip`;
+	triggerBlobDownload(zipBlob, zipFilename);
+	await archiveExportToR2(zipBlob, zipFilename, payload.projectId, "export_zip_url");
 }
