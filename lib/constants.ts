@@ -11,7 +11,6 @@ import {
 	Network,
 	EyeIcon,
 	ShieldIcon,
-	ArrowRight,
 	Layers,
 	Brain,
 	Sparkles,
@@ -19,7 +18,6 @@ import {
 	Palette,
 	BadgeCheck
 } from 'lucide-react'
-import Link from "next/link";
 
 export const CARD_LIST = [
 	{icon: BookOpen, title: "Publishing Systems", desc: "Architecting scalable, high-performance content delivery networks and editorial workflows designed for rigorous daily publishing demands.", href:""},
@@ -131,4 +129,9 @@ export const PHASES = [
 		description: 'Test the finished experience, document the system, and give engineers a confident path to implementation.',
 		milestone: 'Production-ready handoff',
 	},
+]
+
+
+export const BOOK_INFO = [
+	{title: "", sub: "", author: ""}
 ]

@@ -22,17 +22,22 @@ import {
 	DEFAULT_COVER_DESIGN_STATE
 } from "../types";
 import { loadProjectFromDB, saveProjectToDB} from "@/utils/projectStorage";
-import {CHAPTER_PATTERN, extractHeadingsFromHtml, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
+import {CHAPTER_PATTERN, parseManuscriptFile, splitIntoChapters} from "@/utils/documentParser";
 import {resolveMediaUrlsInHtml} from "@/utils/mediaStore";
 import {detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
+import { createClient } from "@/utils/supabase/client";
+import { loadProjectFromCloudOrLocal, saveProjectToCloudOrLocal} from "@/utils/projectStorage";
 import {
 	exportBookAsEpub,
 	exportBookBundleAsZip,
 	exportBookAsWordDoc,
 	exportBookAsTxt,
 } from "@/utils/bookExporter";
+import { User } from "@supabase/supabase-js";
+
 
 interface SavedBookProject {
+	allowAiLearning?: boolean;
 	bookTitle?: string;
 	subtitle?: string;
 	fileName?: string;
@@ -63,6 +68,9 @@ export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
 	const [inspectorTab, setInspectorTab] = useState<InspectorTab>("ai-edit");
 	const [saveStatus, setSaveStatus] = useState<"Saved" | "Saving..." | "AI Scanning...">("Saved");
+	const [currentUser, setCurrentUser] = useState<User | null>(null);
+	const [allowAiLearning, setAllowAiLearning] = useState<boolean>(true)
+
 
 	const [bookTitle, setBookTitle] = useState(
 		projectId === "quantum-horizon" ? "The Quantum Horizon" : "Untitled Manuscript"
@@ -162,6 +170,20 @@ export function useBookProject(projectId: string) {
 		setHeadingStyle(tpl.headingStyle);
 		setPageLayout((prev => ({...prev, ...tpl.pageLayout})));
 	}
+
+	//Track Supabase Auth session
+	useEffect(() => {
+		const supabase = createClient();
+		supabase.auth.getUser().then(({ data }) => setCurrentUser(data.user ?? null));
+		const { data: { subscription },
+		} = supabase.auth.onAuthStateChange((_event, session) => {
+			setCurrentUser(session?.user ?? null)
+		})
+
+		return () => subscription.unsubscribe();
+
+	}, []);
+
 
 	const handleGenerateTOC = () => {
 		const targetChapter = activeChapter;
@@ -279,7 +301,7 @@ export function useBookProject(projectId: string) {
 	useEffect(() => {
 		let isMounted = true;
 
-		loadProjectFromDB<SavedBookProject>(storageKey)
+		loadProjectFromCloudOrLocal<SavedBookProject>(projectId)
 			.then(async (saved) => {
 				if (!isMounted || !saved) return;
 				if (saved.bookTitle) setBookTitle(saved.bookTitle);
@@ -298,6 +320,9 @@ export function useBookProject(projectId: string) {
 				if (saved.activeChapterId) setActiveChapterId(saved.activeChapterId);
 				if (typeof saved.dropCapsEnabled === "boolean") {
 					setDropCapsEnabled(saved.dropCapsEnabled);
+				}
+				if (typeof saved.allowAiLearning === 'boolean'){
+					setAllowAiLearning(saved.allowAiLearning);
 				}
 				if (saved.bindingType) setBindingType(saved.bindingType);
 				if (saved.trimSize) setTrimSize(saved.trimSize);
@@ -342,7 +367,7 @@ export function useBookProject(projectId: string) {
 		return () => {
 			isMounted = false;
 		};
-	}, [storageKey]);
+	}, [projectId]);
 
 
 	const handleUpdateCoverDesign = (updates: Partial<CoverDesignState>) => {
@@ -382,14 +407,22 @@ export function useBookProject(projectId: string) {
 				authorBio,
 				retailPrice,
 				isPublishedToStore,
-			updatedAt: Date.now(),
+				allowAiLearning,
+				updatedAt: Date.now(),
 		};
 
 		latestPayloadRef.current = payload;
 
+		if (skipNextSaveRef.current){
+			skipNextSaveRef.current = false;
+			return;
+		}
+
+		if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+
 		saveTimerRef.current = setTimeout(async () => {
 			setSaveStatus("Saving...");
-			await saveProjectToDB(storageKey, latestPayloadRef.current);
+			await saveProjectToCloudOrLocal(projectId, latestPayloadRef.current);
 
 			saveTimerRef.current = setTimeout(() => {
 				setSaveStatus("Saved");
@@ -423,6 +456,9 @@ export function useBookProject(projectId: string) {
 		authorBio,
 		retailPrice,
 		isPublishedToStore,
+		projectId,
+		currentUser,
+		allowAiLearning,
 	]);
 
 	useEffect(() => {
@@ -430,7 +466,7 @@ export function useBookProject(projectId: string) {
 
 		const flushLatestPayload = () => {
 			if (Object.keys(latestPayloadRef.current).length === 0) return;
-			void saveProjectToDB(storageKey, latestPayloadRef.current);
+			void saveProjectToDB(projectId, latestPayloadRef.current);
 		};
 
 		const handleVisibilityChange = () => {
@@ -446,7 +482,19 @@ export function useBookProject(projectId: string) {
 			window.removeEventListener("beforeunload", flushLatestPayload);
 			document.removeEventListener("visibilitychange", handleVisibilityChange);
 		};
-	}, [isHydrated, storageKey]);
+	}, [isHydrated, projectId]);
+
+	const syncNowToCloud = async () => {
+		setSaveStatus("Saving...");
+		const snapshot = {
+			...latestPayloadRef.current,
+			allowAiLearning,
+			updatedAt: Date.now(),
+		};
+		latestPayloadRef.current = snapshot;
+		await saveProjectToCloudOrLocal(projectId, snapshot)
+		setSaveStatus("Saved")
+	}
 
 	const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
@@ -698,6 +746,10 @@ export function useBookProject(projectId: string) {
 	}
 
 	return {
+		currentUser,
+		allowAiLearning,
+		setAllowAiLearning,
+		syncNowToCloud,
 		workspaceMode,
 		setWorkspaceMode,
 		inspectorTab,
@@ -762,6 +814,6 @@ export function useBookProject(projectId: string) {
 		handleDownloadFile,
 		coverBackground,
 		spineDesign,
-		handleAIAutoEdit
+		handleAIAutoEdit,
 	};
 }

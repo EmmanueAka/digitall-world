@@ -14,6 +14,7 @@ import {
 import { BOOK_COVER_TEMPLATES, CoverTemplateKey, CoverTextZoneConfig } from "@/utils/coverTemplates";
 import { fetchAllGoogleFonts, loadGoogleFont, BookFontOption } from "@/utils/googleFonts";
 import { removeImageBackground } from "@/utils/CoverImageTools";
+import {storeMediaAsset} from "@/utils/mediaStore";
 
 interface CoverStudioPanelProps {
 	coverTheme: CoverThemeKey;
@@ -94,26 +95,22 @@ export default function CoverStudioPanel({
 		});
 	};
 
-	const readFileAsDataUrl = (file: File) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			if (typeof reader.result !== "string") return;
-			const newItem: CoverOverlayImage = {
-				id: `cov-img-${Date.now()}`,
-				src: reader.result,
-				originalSrc: reader.result,
-				xPercent: 50,
-				yPercent: 48,
-				widthPx: 150,
-				opacity: 1,
-				edgeBlur: 0,
-				bgTolerance: 42,
-				targetSide: "front",
-			};
-			onUpdateCoverDesign?.({ overlayImages: [...overlayImages, newItem] });
-			setSelectedOverlayId(newItem.id);
+	const uploadCoverAsset = async (file: File) => {
+		const { objectUrl } = await storeMediaAsset(file, "cover-assets");
+		const newItem: CoverOverlayImage = {
+			id: `cov-img-${Date.now()}`,
+			src: objectUrl,
+			originalSrc: objectUrl,
+			xPercent: 50,
+			yPercent: 48,
+			widthPx: 150,
+			opacity: 1,
+			edgeBlur: 0,
+			bgTolerance: 42,
+			targetSide: "front",
 		};
-		reader.readAsDataURL(file);
+		onUpdateCoverDesign?.({ overlayImages: [...overlayImages, newItem] });
+		setSelectedOverlayId(newItem.id);
 	};
 
 	const replaceSelectedOverlayImage = (file: File) => {

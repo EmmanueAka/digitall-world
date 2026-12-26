@@ -15,10 +15,17 @@ interface PublishModalProps {
 	spineWidth: string;
 	isPublishedToStore: boolean;
 	onConfirmPublish: () => void;
+	isAuthenticated: boolean;
+	allowAiLearning: boolean;
+	onAllowAiLearningChange: (val: boolean) => void;
+	onRequireAuth: (resumeAction: () => Promise<void> | void) => void;
 	onDownloadFile: (format: "PDF" | "EPUB" | "DOCX" | "TXT") => void;
 }
 
 export default function PublishModal({
+										 allowAiLearning,
+										 onAllowAiLearningChange,
+										onRequireAuth,
 	                                     isOpen,
 	                                     onClose,
 	                                     bookTitle,
@@ -30,10 +37,27 @@ export default function PublishModal({
 	                                     isPublishedToStore,
 	                                     onConfirmPublish,
 	                                     onDownloadFile,
+										 isAuthenticated,
                                      }: PublishModalProps) {
 	const [publishTab, setPublishTab] = useState<"store" | "download">("store");
 
 	if (!isOpen) return null;
+
+	const handleProtectedDownload = (formate: "PDF" | "EPUB" | "DOCX" | "TXT") => {
+		if(!isAuthenticated){
+			onRequireAuth(() => onDownloadFile(formate));
+			return;
+		}
+		onDownloadFile(formate);
+	}
+
+	const handleProtectedPublish = () => {
+		if(!isAuthenticated){
+			onRequireAuth(() => onConfirmPublish());
+			return
+		}
+		onConfirmPublish();
+	}
 
 	const numericPrice = parseFloat(retailPrice || "0");
 	const estimatedRoyalty = (isNaN(numericPrice) ? 0 : numericPrice * 0.7).toFixed(2);
@@ -134,7 +158,7 @@ export default function PublishModal({
 
 						<button
 							type="button"
-							onClick={onConfirmPublish}
+							onClick={handleProtectedPublish}
 							className="w-full bg-[#0a3d62] hover:bg-[#0c4671] text-white font-medium py-2.5 rounded-lg text-sm transition mt-1 shadow-xs"
 						>
 							{isPublishedToStore ? "Update Bookstore Listing" : "Publish to Signs DigitAll Store"}
@@ -145,6 +169,11 @@ export default function PublishModal({
 				{/* Tab 2: Download Print & Digital Files */}
 				{publishTab === "download" && (
 					<div className="p-6 flex flex-col gap-3">
+						{!isAuthenticated && (
+							<div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+								<strong>Free Author Account Required:</strong> Selecting any export format below will prompt you to create a free login so your project is safely saved before downloading.
+							</div>
+						)}
 						<p className="text-xs text-slate-600 mb-1">
 							Export your formatted interior manuscript and wraparound cover files for external printing or personal distribution.
 						</p>
@@ -152,7 +181,7 @@ export default function PublishModal({
 
 						<button
 							type="button"
-							onClick={() => onDownloadFile("PDF")}
+							onClick={() => handleProtectedDownload("PDF")}
 							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group cursor-pointer"
 						>
 							<div>
@@ -169,7 +198,7 @@ export default function PublishModal({
 
 						<button
 							type="button"
-							onClick={() => onDownloadFile("EPUB")}
+							onClick={() => handleProtectedDownload("EPUB")}
 							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
 						>
 							<div>
@@ -185,7 +214,7 @@ export default function PublishModal({
 
 						<button
 							type="button"
-							onClick={() => onDownloadFile("DOCX")}
+							onClick={() => handleProtectedDownload("DOCX")}
 							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
 						>
 							<div>
@@ -201,7 +230,7 @@ export default function PublishModal({
 
 						<button
 							type="button"
-							onClick={() => onDownloadFile("TXT")}
+							onClick={() => handleProtectedDownload("TXT")}
 							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
 						>
 							<div>

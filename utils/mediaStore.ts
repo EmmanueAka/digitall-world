@@ -71,29 +71,40 @@ export async function compressImageToBlob(
  * Saves a compressed image Blob to IndexedDB and returns a fast blob: URL + mediaId.
  */
 export async function storeMediaAsset(
-	source: Blob | HTMLCanvasElement
+	source: Blob | HTMLCanvasElement,
+	folder: string
 ): Promise<{ mediaId: string; objectUrl: string }> {
 	const { blob, width, height } = await compressImageToBlob(source);
 	const mediaId = `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-	const db = await openStudioDB();
-	await new Promise<void>((resolve, reject) => {
-		const tx = db.transaction(ASSET_STORE, "readwrite");
-		tx.objectStore(ASSET_STORE).put({
-			id: mediaId,
-			blob,
-			mimeType: blob.type || "image/webp",
-			width,
-			height,
-			createdAt: Date.now(),
-		} satisfies MediaAssetRecord);
-		tx.oncomplete = () => resolve();
-		tx.onerror = () => reject(tx.error);
-	});
+	try {
+		const db = await openStudioDB();
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction(ASSET_STORE, "readwrite");
+			tx.objectStore(ASSET_STORE).put({
+				id: mediaId,
+				blob,
+				mimeType: blob.type || "image/webp",
+				width,
+				height,
+				createdAt: Date.now(),
+			} satisfies MediaAssetRecord);
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => reject(tx.error);
+		});
+	}catch {
 
-	const objectUrl = URL.createObjectURL(blob);
-	objectUrlCache.set(mediaId, objectUrl);
-	return { mediaId, objectUrl };
+	}
+
+const r2Url = await uploadBlobToCloudflareR2(blob, `${mediaId}.webp`, folder);
+	if(r2Url){
+		objectUrlCache.set(mediaId, r2Url);
+		return { mediaId, objectUrl: r2Url };
+	}
+
+	const localBlobUrl = URL.createObjectURL(blob);
+	objectUrlCache.set(mediaId, localBlobUrl)
+	return { mediaId, objectUrl: localBlobUrl };
 }
 
 /**
@@ -108,6 +119,10 @@ export async function resolveMediaUrlsInHtml(html: string): Promise<string> {
 	const imgs = Array.from(doc.querySelectorAll("img[data-media-id]"));
 
 	for (const img of imgs) {
+		const currentSrc = img.getAttribute("src") || "";
+		// Skip images already stored on Cloudflare R2 or remote HTTPS URLs
+		if (currentSrc.startsWith("https://")) continue;
+
 		const mediaId = img.getAttribute("data-media-id");
 		if (!mediaId) continue;
 
@@ -120,7 +135,12 @@ export async function resolveMediaUrlsInHtml(html: string): Promise<string> {
 				req.onerror = () => resolve(undefined);
 			});
 			if (record?.blob) {
-				url = URL.createObjectURL(record.blob);
+				// Automatically migrate legacy local IndexedDB image up to Cloudflare R2
+				const migratedR2Url = await uploadBlobToCloudflareR2(
+					record.blob,
+					`${mediaId}.webp`
+				);
+				url = migratedR2Url || URL.createObjectURL(record.blob);
 				objectUrlCache.set(mediaId, url);
 			}
 		}
@@ -130,3 +150,39 @@ export async function resolveMediaUrlsInHtml(html: string): Promise<string> {
 
 	return doc.body.innerHTML;
 }
+
+
+export async function uploadBlobToCloudflareR2(
+	blob: Blob,
+	fileName: `${any}.webp`,
+	folder = "manuscript-media"
+): Promise<string | null>{
+	try {
+		const contentType = blob.type || "image/webp";
+		const presignRes = await fetch("/api/storage/presign", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ fileName, contentType, folder})
+		});
+
+		if (!presignRes.ok) return null;
+
+		const { uploadUrl, publicUrl } = (await presignRes.json()) as {
+			uploadUrl?: string;
+			publicUrl?: string;
+		};
+
+		if (!publicUrl || !uploadUrl) return null;
+
+		const uploadRes = await fetch(uploadUrl, {
+			method: "PUT",
+			headers: { "Content-Type": contentType },
+			body: blob
+		})
+
+		return uploadRes.ok ? publicUrl : null;
+	}catch{
+		return null;
+	}
+}
+

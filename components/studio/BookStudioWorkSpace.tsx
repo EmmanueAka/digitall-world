@@ -9,7 +9,8 @@ import CoverDesigner from "./CoverDesign";
 import ReaderPreview from "./StudioReaderPreview";
 import StudioInspector from "./StudioInspector";
 import PublishModal from "./PublishModal";
-import { PanelRightOpen } from 'lucide-react';
+import { PanelRightOpen, Cloud } from 'lucide-react';
+import AuthModal from "@/components/studio/AuthModal";
 import {buildFrontMatterSectionHtml, detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
 
 interface BookStudioWorkspaceProps {
@@ -28,6 +29,10 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 	const openFilePicker = () => {
 		fileInputRef.current?.click();
 	};
+
+	const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
+	const [pendingActionAfterAuth, setPendingActionAfterAuth] = useState<(() => Promise<void> | void) | null>(null)
+
 
 	const navigateToAppliedEdit = (replacementText: string, pageHint: number) => {
 		studio.setWorkspaceMode("edit")
@@ -432,12 +437,36 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				estimatedPages={studio.estimatedPages}
 				spineWidth={studio.spineWidth}
 				isPublishedToStore={studio.isPublishedToStore}
+				allowAiLearning={studio.allowAiLearning}
+				onAllowAiLearningChange={studio.setAllowAiLearning}
+				onRequireAuth={(resumeAction) => {
+					setPendingActionAfterAuth(() => resumeAction);
+					setIsAuthModalOpen(true);
+				}}
 				onConfirmPublish={() => {
 					studio.setIsPublishedToStore(true);
 					studio.setIsPublishModalOpen(false);
 				}}
-				onDownloadFile={studio.handleDownloadFile}
-			/>
+
+				onDownloadFile={studio.handleDownloadFile} isAuthenticated={false}			/>
+
+			<AuthModal
+				isOpen={isAuthModalOpen}
+				reasonTitle={
+				pendingActionAfterAuth ? "Create an Author Account to Export & Publish" : "Save Your Book to the Cloud"
+				}
+				reasonDescription={ pendingActionAfterAuth ? "Sign up or log in for free to back up your project & start download immediately" : "Create a free Author Account so your manuscript, cover design, and formatting are safely backed up and never lost. "}
+				onClose={() => setIsAuthModalOpen(false)}
+				allowAiLearning={studio.allowAiLearning}
+				onAllowAiLearningChange={studio.setAllowAiLearning}
+				onAuthSuccess={async () => {
+					await studio.syncNowToCloud();
+					if (pendingActionAfterAuth) {
+						const action = pendingActionAfterAuth;
+						setPendingActionAfterAuth(null);
+						await action();
+					}
+				}} />
 		</div>
 	);
 }

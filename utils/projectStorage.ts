@@ -1,3 +1,5 @@
+import {createClient} from "@/utils/supabase/client";
+
 const DB_NAME = "digitall_book_studio_db";
 const STORE_NAME = "projects";
 const ASSET_STORE = "media_assets";
@@ -67,4 +69,54 @@ export async function saveProjectToDB<T>(key: string, payload: T): Promise<void>
 			localStorage.setItem(key, JSON.stringify(payload));
 		} catch {}
 	}
+}
+
+export async function loadProjectFromCloudOrLocal<T>(projectId: string): Promise<T | null>{
+	const supabase = createClient();
+	const { data: { user } } = await supabase.auth.getUser();
+
+	if(user){
+		const { data, error } = await supabase
+			.from("book_projects")
+			.select("project_data")
+			.eq("id", projectId)
+			.eq("user_id", user.id)
+			.select();
+
+		const row = data as { project_data?: T} | null;
+		if (!error && row?.project_data && Object.keys(row?.project_data).length > 0) {
+			return row.project_data;
+		}
+	}
+	return loadProjectFromDB<T>(`digitall_book_project_${projectId}`);
+}
+
+
+export async function saveProjectToCloudOrLocal<T extends Record<string, unknown>>(
+	projectId: string,
+	payload: T
+): Promise<{ syncedToCloud: boolean }> {
+	// Always keep a local backup first
+	await saveProjectToDB(`digitall_book_project_${projectId}`, payload);
+
+	const supabase = createClient();
+	const { data: { user } } = await supabase.auth.getUser();
+
+	if (!user) {
+		return { syncedToCloud: false };
+	}
+
+	const { error } = await supabase.from("book_projects").upsert({
+		id: projectId,
+		user_id: user.id,
+		book_title: (payload.bookTitle as string) || "Untitled Manuscript",
+		subtitle: (payload.subtitle as string) || "",
+		author_name: (payload.authorName as string) || "",
+		allow_ai_learning: Boolean(payload.allowAiLearning),
+		project_data: payload,
+		is_published: Boolean(payload.isPublishedToStore),
+		updated_at: new Date().toISOString(),
+	});
+
+	return { syncedToCloud: !error };
 }

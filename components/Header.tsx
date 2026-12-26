@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from "next/link";
 import InteractiveLogo from "@/components/InteractiveLogo";
-import { usePathname } from "next/navigation";
+import {usePathname, useRouter} from "next/navigation";
 
 export default function Header() {
 	const [dropdownOpen, setDropdownOpen] = useState<boolean>(false)
@@ -55,6 +55,11 @@ export default function Header() {
 		return `relative text-sm inline-block font-bold pb-1 transition-all duration-200 
 			after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:bg-[#e2881c] after:transition-all after:duration-300 after:ease-in-out hover:after:w-full 
 			${isActive ? 'text-[#e2881c] after:w-full' : 'text-black hover:text-[#e2881c] after:w-0'}`
+	}
+
+	const router = useRouter();
+	const handleSubmit = () => {
+		router.push("/editor/[projectId]")
 	}
 
 	return (
@@ -133,6 +138,8 @@ export default function Header() {
 						<Link href='/about' className={getLinkStyles('/about')}>About</Link>
 						<Link href='/bookstore' className={getLinkStyles('/bookstore')}>Book Store</Link>
 						<Link href='/contact' className={getLinkStyles('/contact')}>Contact</Link>
+
+						<button onClick={() => handleSubmit()} className='rounded-full bg-secondary px-2.5 py-1 text-white cursor-pointer transition-transform active:scale-95 hover:scale-100 hover:bg-secondary/80'>Studio</button>
 					</nav>
 
 					{/* ACTIONS & HAMBURGER */}
