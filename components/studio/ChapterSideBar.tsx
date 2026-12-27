@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { FileText, Plus, CheckCircle2 } from "lucide-react";
+import { FileText, Plus, CheckCircle2, RotateCcw } from "lucide-react";
 import { Chapter, TrimSize } from "./types";
 
 interface ChapterSidebarProps {
@@ -15,6 +15,7 @@ interface ChapterSidebarProps {
 	onReplaceFileClick: () => void;
 	onSelectChapter: (chapterId: string) => void;
 	onAddChapter: () => void;
+	onClearProject?: () => void;
 }
 
 export default function ChapterSidebar({
@@ -28,6 +29,7 @@ export default function ChapterSidebar({
 	                                       onReplaceFileClick,
 	                                       onSelectChapter,
 	                                       onAddChapter,
+										   onClearProject
                                        }: ChapterSidebarProps) {
 	return (
 		<aside className="bg-white border-r border-slate-200 p-4 flex flex-col justify-between gap-6">
@@ -48,16 +50,32 @@ export default function ChapterSidebar({
               {fileName.split(".").pop() || "DOCX"}
             </span>
 					</div>
-					<div className="flex items-center justify-between pt-2 border-t border-sky-200/50 text-xs text-slate-500">
+
+					<div className="flex items-start py-2 flex-col pt-2 border-t border-sky-200/50 text-xs text-slate-500">
 						<span>{chapters.length} sections parsed</span>
 						<button
 							type="button"
 							onClick={onReplaceFileClick}
-							className="text-[#0a3d62] font-medium hover:underline"
+							className="text-[#0a3d62]  font-medium px-1 py-0.5 mt-2 border border-secondary rounded-md hover:border-[#0a3d62]"
 						>
 							Replace file
 						</button>
+
+						{onClearProject && (
+							<>
+								<span className='text-slate-300'>|</span>
+								<button type='button'
+										onClick={onClearProject}
+										title="Reset to a blank project"
+										className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:rose-700 hover:underline cursor-pointer"
+								>
+									<RotateCcw className='w-3 h-3' />
+									Clear
+								</button>
+							</>
+						)}
 					</div>
+
 				</section>
 
 				{/* Chapter Navigation */}

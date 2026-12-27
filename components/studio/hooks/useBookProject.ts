@@ -91,7 +91,7 @@ export function useBookProject(projectId: string) {
 	const [chapters, setChapters] = useState<Chapter[]>(INITIAL_CHAPTERS);
 	const [activeChapterId, setActiveChapterId] = useState<string>("ch-2");
 
-	const [dropCapsEnabled, setDropCapsEnabled] = useState(true);
+	const [dropCapsEnabled, setDropCapsEnabled] = useState(false);
 	const [trimSize, setTrimSize] = useState<TrimSize>('6" × 9"');
 	const [paperStock, setPaperStock] = useState<PaperStock>("60# Cream");
 
@@ -738,6 +738,88 @@ export function useBookProject(projectId: string) {
 		}
 	};
 
+	const handleResetProject = async () => {
+		const confirmed = window.confirm (
+			"Clear this project and reset to blank manuscript? All current chapters, formatting, and custom cover uploads in this workspace will be deleted "
+		);
+		if (!confirmed) return;
+
+		setSaveStatus("Saving...");
+
+		const blankChapter: Chapter = {
+			id: `ch-${Date.now()}`,
+			title: "Chapter 1",
+			subtitle: "",
+			pageStart: 1,
+			content: "<p> Start writing your book here...</p>"
+		};
+
+		setBookTitle("Untitle Manuscript");
+		setSubtitle("");
+		setFileName("untitled_manuscript.docx");
+		setChapters([blankChapter]);
+		setActiveChapterId(blankChapter.id)
+		setSuggestions([]);
+		setEditorialInsights(null);
+		setOriginalityScore(null)
+		setDropCapsEnabled(false);
+		setTrimSize('6" × 9"');
+		setPaperStock("60# Cream");
+		setLineSpacing(1.62);
+		setHeadingStyle("classic-serif");
+		setBindingType("perfect-bound");
+		setCoverTheme("navy-amber");
+		setCoverBackground("royal-navy");
+		setSpineDesign("classic-solid");
+		setCoverDesign(DEFAULT_COVER_DESIGN_STATE);
+		setBackBlurb("");
+		setAuthorBio("");
+		setIsPublishedToStore(false);
+		setSourceFileUrl(null);
+		setWorkspaceMode("edit")
+
+		try {
+			await saveProjectToDB(`digitall_book_project_${projectId}`, {
+				bookTitle: "Untitle Manuscript",
+				subtitle: "",
+				fileName: "untitled_manuscript.docx",
+				chapters: [blankChapter],
+				activeChapterId: activeChapter.id,
+				coverDesign: DEFAULT_COVER_DESIGN_STATE,
+				isPublishedToStore: false,
+				updatedAt: Date.now(),
+			})
+		}catch{
+
+		}
+
+		if(currentUser){
+			const supabase = createClient();
+			await supabase
+				.from("book_projects")
+				.update({
+					book_title: "Untitled Manuscript",
+					subtitle: "",
+					source_file_url: null,
+					export_zip_url: null,
+					export_epub_url: null,
+					is_published: false,
+					project_data: {
+						bookTitle: "uUntitled Manuscript",
+						chapters: [blankChapter],
+						activeChapterId: blankChapter.id,
+					},
+					updated_at: new Date().toISOString(),
+				})
+				.eq("id", projectId)
+				.eq("user_id", currentUser.id)
+		}
+
+		isCloudDirtyRef.current = false;
+		setSaveStatus("Saved");
+
+	}
+
 	const handleAIAutoEdit = async () => {
 		if (!activeChapter?.content) return;
 
@@ -904,6 +986,7 @@ export function useBookProject(projectId: string) {
 		isScanningAI,
 		originalityScore,
 		coverTheme,
+		handleResetProject,
 		setCoverTheme,
 		coverDesign,
 		handleUpdateCoverDesign,

@@ -158,6 +158,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						activeChapterId={studio.activeChapter.id}
 						trimSize={studio.trimSize}
 						spineWidth={studio.spineWidth}
+						onClearProject={studio.handleResetProject}
 						onReplaceFileClick={openFilePicker}
 						onSelectChapter={(id) => {
 							studio.setActiveChapterId(id);
