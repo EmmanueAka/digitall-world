@@ -120,3 +120,47 @@ export async function saveProjectToCloudOrLocal<T extends Record<string, unknown
 
 	return { syncedToCloud: !error };
 }
+export async function deleteProjectEverywhere(
+	projectId: string,
+	r2urls: (string | null | undefined)[] = []
+): Promise<{ success: boolean; error?: string}>{
+	const supabase = createClient();
+	const { data: { user }, } = await supabase.auth.getUser();
+
+	if (user && r2urls.some(Boolean)){
+		await fetch("/api/storage/delete", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ urls: r2urls }),
+		}).catch( () => null);
+	}
+
+	if (user){
+		const { error } = await supabase
+			.from("book_projects")
+			.delete()
+			.eq("id", projectId)
+			.eq("user_id", user.id)
+
+		if(error){
+			return { success: false, error: error.message };
+		}
+	}
+
+	try {
+		const db = await openProjectDB();
+		const storeName = db.objectStoreNames[0];
+		if (storeName){
+			await new Promise<void>((resolve, reject) => {
+				const tx = db.transaction(storeName, "readwrite");
+				tx.objectStore(storeName).delete(`digitall_book_project_${projectId}`);
+				tx.oncomplete = () => resolve();
+				tx.onerror = () => reject(tx.error);
+			})
+		}
+	}catch{
+
+	}
+
+	return { success: true};
+}

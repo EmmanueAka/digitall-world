@@ -12,10 +12,12 @@ import {
     CheckCircle2,
     Loader2,
     FolderOpen,
+    Trash,
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import AuthModal from "@/components/studio/AuthModal";
 import type { User } from "@supabase/supabase-js";
+import {deleteProjectEverywhere} from "@/utils/projectStorage";
 
 interface SavedProjectRow {
     id: string;
@@ -25,6 +27,8 @@ interface SavedProjectRow {
     is_published: boolean;
     export_zip_url: string | null;
     updated_at: string;
+    source_file_url: string | null;
+    export_epub_url: string | null;
 }
 
 export default function EditorHubPage() {
@@ -34,6 +38,7 @@ export default function EditorHubPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isAuthOpen, setIsAuthOpen] = useState(false);
     const [allowAiLearning, setAllowAiLearning] = useState(true);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const fetchUserProjects = async (activeUser: User | null) => {
         if (!activeUser) {
@@ -55,6 +60,28 @@ export default function EditorHubPage() {
         }
         setIsLoading(false);
     };
+
+
+    const handleDeleteProject = async (proj: SavedProjectRow) => {
+        const confirmed = window.confirm(
+            `Delete "${proj.book_title || "Untitled Manuscript"}" permanently? This removes your saved manuscript and exported files.`
+        );
+        if (!confirmed) return;
+
+        setDeletingId(proj.id);
+        const res = await deleteProjectEverywhere(proj.id, [
+            proj.source_file_url,
+            proj.export_zip_url,
+            proj.export_epub_url,
+        ]);
+
+        if (res.success){
+            setProjects((prev) => prev.filter((item) => item.id !== proj.id));
+        }else {
+            alert(`Could not delete project: ${res.error}`);
+        }
+        setDeletingId(null)
+    }
 
     useEffect(() => {
         const supabase = createClient();
@@ -250,6 +277,18 @@ export default function EditorHubPage() {
                                             className="flex-1 bg-[#0a3d62] hover:bg-[#0c4671] text-white text-xs font-semibold py-2 px-3 rounded-lg transition cursor-pointer"
                                         >
                                             Resume Editing
+                                        </button>
+                                        <button type='button'
+                                                onClick={() => void handleDeleteProject(proj)}
+                                                title="Delete Project"
+                                                disabled={deletingId === proj.id}
+                                                className='rounded-full p-1.5 border border-slate-200 text-slate-500 hover:rose-500 hover:border-rose-200 hover:bg-rose-50 disabled:opacity-50 transition cursor-pointer'>
+
+                                            {deletingId === proj.id ? (
+                                                <Loader2 className='w-4 h-4 animate-spin text-rose-600' />
+                                            ):(
+                                            <Trash className="w-4 h-4"/>
+                                            )}
                                         </button>
 
                                         {proj.export_zip_url && (

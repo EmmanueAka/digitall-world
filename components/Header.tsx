@@ -154,7 +154,7 @@ export default function Header() {
 							Get a Quote
 						</Link>
 
-						<button onClick={handleSubmit} className='bg-secondary text-xs text-white px-1.5 py-0.5 rounded-md '>Studio</button>
+						<button onClick={handleSubmit} className='bg-secondary text-xs text-white px-1.5 py-0.5 rounded-md block md:hidden'>Studio</button>
 
 						<button
 							onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
