@@ -59,7 +59,7 @@ export default function Header() {
 
 	const router = useRouter();
 	const handleSubmit = () => {
-		router.push("/editor/[projectId]")
+		router.push("/editor")
 	}
 
 	return (
@@ -153,6 +153,8 @@ export default function Header() {
 						<Link href='/quote' className='hidden sm:inline-block bg-[#e2881c] hover:bg-[#e2881c]/90 text-white font-bold text-sm px-4 md:px-5 py-2 md:py-2.5 rounded-lg transition-all'>
 							Get a Quote
 						</Link>
+
+						<button onClick={handleSubmit} className='bg-secondary text-xs text-white px-1.5 py-0.5 rounded-md '>Studio</button>
 
 						<button
 							onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

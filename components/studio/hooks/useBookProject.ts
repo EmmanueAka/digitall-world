@@ -34,6 +34,7 @@ import {
 	exportBookAsTxt,
 } from "@/utils/bookExporter";
 import { User } from "@supabase/supabase-js";
+import {logEditorialTelemetry} from "@/utils/editorialTelemetry";
 
 
 interface SavedBookProject {
@@ -63,6 +64,13 @@ interface SavedBookProject {
 }
 
 
+export interface ChapterEditorialInsights {
+	dominantMood: string;
+	moodToneTags: string[];
+	pacingScore: number;
+	hookScore: number;
+	engagementTip: string;
+}
 
 export function useBookProject(projectId: string) {
 	const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("edit");
@@ -70,6 +78,9 @@ export function useBookProject(projectId: string) {
 	const [saveStatus, setSaveStatus] = useState<"Saved" | "Saving..." | "AI Scanning...">("Saved");
 	const [currentUser, setCurrentUser] = useState<User | null>(null);
 	const [allowAiLearning, setAllowAiLearning] = useState<boolean>(true)
+
+	const [editorialInsights, setEditorialInsights] = useState<ChapterEditorialInsights | null>(null);
+
 
 
 	const [bookTitle, setBookTitle] = useState(
@@ -627,6 +638,20 @@ export function useBookProject(projectId: string) {
 		}
 
 		setSuggestions((prev) => prev.filter((s) => s.id !== suggestion.id));
+
+		void logEditorialTelemetry({
+			allowAiLearning,
+			detectedMood: editorialInsights?.dominantMood,
+			eventType: "ai_edit_accepted",
+			beforeSnippet: suggestion.original,
+			afterSnippet: suggestion.replacement,
+			designSnapshot: {
+				trimSize,
+				headingStyle,
+				lineSpacing,
+				coverTheme,
+			},
+		})
 	};
 
 	const handleAcceptAllSuggestions = () => {
@@ -684,6 +709,9 @@ export function useBookProject(projectId: string) {
 
 			if (res.ok) {
 				const data = await res.json();
+				if (data.insights){
+					setEditorialInsights(data.insights)
+				}
 				if (Array.isArray(data.suggestions)) {
 					setSuggestions(data.suggestions);
 				}
@@ -696,6 +724,16 @@ export function useBookProject(projectId: string) {
 		} finally {
 			setIsScanningAI(false);
 			setSaveStatus("Saved")
+		}
+		const dismissed = suggestions.find((s) => s.id === id);
+		if (dismissed) {
+			void logEditorialTelemetry({
+				allowAiLearning,
+				detectedMood: editorialInsights?.dominantMood,
+				eventType: "ai_edit_rejected",
+				beforeSnippet: dismissed.original,
+				afterSnippet: dismissed.replacement,
+			})
 		}
 	};
 
@@ -792,6 +830,23 @@ export function useBookProject(projectId: string) {
 				coverDesign,
 				chapters,
 			};
+
+			void logEditorialTelemetry({
+				allowAiLearning: false,
+				detectedMood: editorialInsights?.dominantMood,
+				eventType: "design_choice",
+				designSnapshot: {
+					trimSize,
+					paperStock,
+					headingStyle,
+					lineSpacing,
+					dropCapsEnabled,
+					coverTheme,
+					coverBackground,
+					spineDesign,
+					exportFormat: format,
+				}
+			})
 
 			if (format === "PDF") {
 				await exportBookBundleAsZip(payload);

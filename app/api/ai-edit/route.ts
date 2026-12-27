@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
 export interface AISuggestionPayload {
 	id: string;
@@ -16,19 +17,132 @@ export interface AISuggestionPayload {
 	sourceUrl?: string;
 }
 
-/**
- * Strips any accidental angle brackets (<...>), square brackets ([...]), or HTML tags
- * so clicking "Apply" always inserts clean prose.
- */
+export interface ChapterEditorialInsights {
+	dominantMood: string;
+	moodToneTags: string[];
+	pacingScore: number;
+	hookScore: number;
+	engagementTip: string;
+}
+
 function sanitizeReplacementText(text: string): string {
 	return text
 		.replace(/<[^>]*>/g, "")
 		.replace(/^\[+|\]+$/g, "")
 		.trim();
 }
-/**
- * 1. Internal Self-Plagiarism & Duplicate Passage Scanner (with clean variation replacement)
- */
+
+async function fetchLearnedEditorialPatterns(): Promise<string> {
+	const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+	const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+	if (!url || !serviceKey) return "";
+
+	try {
+		const supabase = createSupabaseAdmin(url, serviceKey);
+		const { data } = await supabase
+			.from("editorial_telemetry")
+			.select("detected_mood, before_snippet, after_snippet")
+			.eq("event_type", "ai_edit_accepted")
+			.not("before_snippet", "is", null)
+			.not("after_snippet", "is", null)
+			.order("created_at", { ascending: false })
+			.limit(6);
+
+		if (!data || data.length === 0) return "";
+
+		const examples = data
+			.map(
+				(row, i) =>
+					`${i + 1}. [${row.detected_mood || "Literary"}] "${row.before_snippet}" -> "${row.after_snippet}"`
+			)
+			.join("\n");
+
+		return `\nLEARNED HOUSE EDITORIAL PREFERENCES (Author-approved past rewrites):\n${examples}\n`;
+	} catch {
+		return "";
+	}
+}
+
+function analyzeChapterMoodAndPacing(text: string): ChapterEditorialInsights {
+	const sentences = text
+		.split(/(?<=[.!?])\s+/)
+		.map((s) => s.trim())
+		.filter(Boolean);
+	const words = text.split(/\s+/).filter(Boolean);
+	const wordCount = Math.max(1, words.length);
+
+	const moodLexicons: Record<string, RegExp> = {
+		"Suspenseful & Tense":
+			/\b(shadow|whisper|sudden|danger|blood|silent|dark|fear|heart|pulse|secret|trap|watch)\b/gi,
+		"Melancholic & Reflective":
+			/\b(memory|tears|alone|silence|faded|sorrow|grief|distance|autumn|quiet|past|loss)\b/gi,
+		"Inspiring & Uplifting":
+			/\b(hope|rise|courage|vision|future|light|triumph|purpose|build|strength|grace|horizon)\b/gi,
+		"Fast-Paced & Action":
+			/\b(ran|burst|strike|leapt|shattered|sprint|crash|blade|fire|urgent|instantly|rushed)\b/gi,
+		"Analytical & Authoritative":
+			/\b(architecture|system|framework|principle|strategy|evidence|design|structure|pattern)\b/gi,
+	};
+
+	let dominantMood = "Balanced & Engaging";
+	let topHits = 0;
+	const detectedTags: string[] = [];
+
+	for (const [mood, regex] of Object.entries(moodLexicons)) {
+		const hits = (text.match(regex) || []).length;
+		if (hits >= 2) detectedTags.push(mood.split(" ")[0]);
+		if (hits > topHits) {
+			topHits = hits;
+			dominantMood = mood;
+		}
+	}
+
+	const lengths = sentences.map((s) => s.split(/\s+/).length);
+	const avgLen = lengths.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length);
+	const variance =
+		lengths.reduce((acc, len) => acc + Math.pow(len - avgLen, 2), 0) /
+		Math.max(1, lengths.length);
+	const dialogueMatches = (text.match(/[“"][^”"]+[”"]/g) || []).length;
+	const pacingBase = Math.min(35, Math.round(Math.sqrt(variance) * 3.5));
+	const dialogueBonus = Math.min(15, dialogueMatches * 2);
+	const pacingScore = Math.max(48, Math.min(97, 50 + pacingBase + dialogueBonus));
+
+	const opening = words.slice(0, 120).join(" ");
+	const hasOpeningDialogue = /[“"]/.test(opening);
+	const hasSensoryOrAction =
+		/\b(never|suddenly|before|why|how|blood|light|sound|voice|first|last)\b/i.test(opening);
+	const hookScore = Math.max(
+		52,
+		Math.min(
+			96,
+			62 +
+			(hasOpeningDialogue ? 14 : 0) +
+			(hasSensoryOrAction ? 14 : 0) +
+			(wordCount > 150 ? 4 : 0)
+		)
+	);
+
+	let engagementTip =
+		"Strong narrative momentum. Vary short punchy sentences at emotional peaks to heighten reader pull.";
+	if (avgLen > 24) {
+		engagementTip =
+			"Sentences average over 24 words—break up dense paragraphs with crisp dialogue or short, high-impact beats.";
+	} else if (dialogueMatches === 0 && wordCount > 250) {
+		engagementTip =
+			"No dialogue detected in this section—introducing a spoken exchange or vivid sensory scene will boost reader immersion.";
+	} else if (hookScore < 72) {
+		engagementTip =
+			"Open the chapter closer to an immediate conflict, sensory detail, or provocative question to hook readers in the first 3 lines.";
+	}
+
+	return {
+		dominantMood,
+		moodToneTags: detectedTags.length > 0 ? detectedTags.slice(0, 3) : ["Narrative"],
+		pacingScore,
+		hookScore,
+		engagementTip,
+	};
+}
 function detectInternalDuplication(text: string): AISuggestionPayload[] {
 	const findings: AISuggestionPayload[] = [];
 	const sentences = text
@@ -65,9 +179,6 @@ function detectInternalDuplication(text: string): AISuggestionPayload[] {
 	return findings.slice(0, 6);
 }
 
-/**
- * 2. External Web Similarity Check
- */
 async function checkExternalWebMatches(text: string): Promise<{
 	matches: AISuggestionPayload[];
 	checkedCount: number;
@@ -88,7 +199,7 @@ async function checkExternalWebMatches(text: string): Promise<{
 		const candidate = samples[i];
 		try {
 			const query = encodeURIComponent(`"${candidate}"`);
-			const searchUrl = `https://duckduckgo.com{query}`;
+			const searchUrl = `https://duckduckgo.com/html/?q=${query}`;
 			const res = await fetch(searchUrl, {
 				headers: { "User-Agent": "Mozilla/5.0" },
 			});
@@ -126,9 +237,6 @@ async function checkExternalWebMatches(text: string): Promise<{
 
 	return { matches, checkedCount: samples.length };
 }
-/**
- * 3. Deep Built-In Editorial Engine: Tone, Mood, Expression, Active Voice, Grammar & Book Typography
- */
 function runDeepEditorialRules(text: string): AISuggestionPayload[] {
 	const results: AISuggestionPayload[] = [];
 	const estimatePage = (charIdx: number) => {
@@ -250,38 +358,46 @@ export async function POST(req: NextRequest) {
 				suggestions: [],
 				originalityScore: 100,
 				checkedSentences: 0,
+				insights: null,
 			});
 		}
 
-		const [internalDups, webCheck] = await Promise.all([
+		const baselineInsights = analyzeChapterMoodAndPacing(text);
+
+		const [internalDups, webCheck, learnedPatterns] = await Promise.all([
 			Promise.resolve(detectInternalDuplication(text)),
 			checkExternalWebMatches(text),
+			fetchLearnedEditorialPatterns(),
 		]);
 
 		let aiSuggestions: AISuggestionPayload[] = [];
+		let finalInsights: ChapterEditorialInsights = baselineInsights;
+
 		const geminiKey = process.env.GEMINI_API_KEY;
 		const openAiKey = process.env.OPENAI_API_KEY;
 
 		const editorialPrompt = `You are a master literary editor and Amazon KDP publishing specialist.
 Perform a deep editorial review of the manuscript excerpt below covering:
-1. "Tone, Mood & Expression": Elevate flat descriptions, emotional pacing, sensory imagery, and expressive voice.
+1. "Tone, Mood & Expression": Elevate flat descriptions, emotional pacing, sensory imagery, and expressive voice to make the book captivating.
 2. "Active Voice": Replace passive or weak filter verbs with vivid, direct action.
 3. "Style & Clarity": Tighten wordiness and improve sentence rhythm.
 4. "Grammar & Punctuation": Fix grammar, punctuation, and dialogue formatting.
 5. "Book Typography": Convert straight quotes to curly quotes and "--" to em-dashes.
 6. "Originality & Plagiarism": Flag unattributed quotes, lyrics, or cliché passages and provide a fresh paraphrase.
-
+${learnedPatterns}
 CRITICAL RULES:
-- Return ONLY a valid JSON object with a "suggestions" array (up to 15 items).
+- Return ONLY a valid JSON object with:
+  1. "insights": { "dominantMood": string, "moodToneTags": string[], "pacingScore": number (0-100), "hookScore": number (0-100), "engagementTip": string (1 concise sentence to make this chapter more captivating) }
+  2. "suggestions": array (up to 15 items)
 - "original" MUST be an exact verbatim substring from the manuscript.
 - "replacement" MUST be clean, ready-to-insert prose with NO brackets [...], NO angle brackets <...>, and NO meta-instructions.
-- Each item must have: "id", "category", "page" (1 page ≈ 250 words), "original", "replacement", "reason".
+- Each suggestion item must have: "id", "category", "page" (1 page ≈ 250 words), "original", "replacement", "reason".
 
 Manuscript:
 ${text.slice(0, 15000)}`;
 
 		if (geminiKey) {
-			const geminiUrl = `https://googleapis.com{geminiKey}`;
+			const geminiUrl = `https://googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?k=${geminiKey}`;
 			const res = await fetch(geminiUrl, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -304,9 +420,15 @@ ${text.slice(0, 15000)}`;
 						replacement: sanitizeReplacementText(s.replacement || ""),
 					}));
 				}
+				if (parsed.insights && typeof parsed.insights.dominantMood === "string") {
+					finalInsights = {
+						...baselineInsights,
+						...parsed.insights,
+					};
+				}
 			}
 		} else if (openAiKey) {
-			const res = await fetch("https://openai.com", {
+			const res = await fetch("https://openai.com/v1/chat/completions", {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -329,8 +451,15 @@ ${text.slice(0, 15000)}`;
 						replacement: sanitizeReplacementText(s.replacement || ""),
 					}));
 				}
+				if (parsed.insights && typeof parsed.insights.dominantMood === "string") {
+					finalInsights = {
+						...baselineInsights,
+						...parsed.insights,
+					};
+				}
 			}
 		}
+
 		const heuristicSuggestions = runDeepEditorialRules(text);
 		const combinedEditorial =
 			aiSuggestions.length > 0 ? aiSuggestions : heuristicSuggestions;
@@ -356,11 +485,12 @@ ${text.slice(0, 15000)}`;
 			suggestions: allSuggestions,
 			originalityScore,
 			checkedSentences: webCheck.checkedCount,
+			insights: finalInsights,
 		});
 	} catch (err) {
 		console.error("[ai-edit] Error:", err);
 		return NextResponse.json(
-			{ suggestions: [], originalityScore: 100, checkedSentences: 0 },
+			{ suggestions: [], originalityScore: 100, checkedSentences: 0, insights: null },
 			{ status: 200 }
 		);
 	}
