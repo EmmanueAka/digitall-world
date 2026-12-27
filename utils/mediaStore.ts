@@ -72,7 +72,7 @@ export async function compressImageToBlob(
  */
 export async function storeMediaAsset(
 	source: Blob | HTMLCanvasElement,
-	folder: string
+	folder?: string
 ): Promise<{ mediaId: string; objectUrl: string }> {
 	const { blob, width, height } = await compressImageToBlob(source);
 	const mediaId = `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -96,7 +96,9 @@ export async function storeMediaAsset(
 
 	}
 
-const r2Url = await uploadBlobToCloudflareR2(blob, `${mediaId}.webp`, folder);
+const r2Url = await uploadBlobToCloudflareR2(blob,
+	`${mediaId}.webp`, folder || "manuscript-media");
+
 	if(r2Url){
 		objectUrlCache.set(mediaId, r2Url);
 		return { mediaId, objectUrl: r2Url };
