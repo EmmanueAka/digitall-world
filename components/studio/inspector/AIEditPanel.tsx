@@ -12,6 +12,7 @@ import {
 	ShieldAlert,
 } from "lucide-react";
 import { AISuggestion } from "../types";
+import {ChapterEditorialInsights} from "@/components/studio/hooks/useBookProject";
 
 interface AIEditPanelProps {
 	suggestions: AISuggestion[];
@@ -21,6 +22,7 @@ interface AIEditPanelProps {
 	onAcceptSuggestion: (suggestion: AISuggestion) => void;
 	onAcceptAllSuggestions?: () => void;
 	onDismissSuggestion: (id: string) => void;
+	editorialInsights?: ChapterEditorialInsights | null
 }
 
 const CATEGORIES = [
@@ -40,6 +42,7 @@ export default function AIEditPanel({
 	                                    onAcceptSuggestion,
 	                                    onAcceptAllSuggestions,
 	                                    onDismissSuggestion,
+										editorialInsights
                                     }: AIEditPanelProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("All");
 
@@ -164,6 +167,36 @@ export default function AIEditPanel({
 							);
 						})}
 					</div>
+				</div>
+			)}
+
+			{editorialInsights && (
+				<div className="bg-white border border-slate-200 rounded-md p-2.5 flex flex-col gap-2">
+					<div className="flex items-center justify-between gap-2">
+					<span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+						Chapter Mood &amp; Reader Pull
+					</span>
+					<span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+				{editorialInsights.dominantMood}
+						</span>
+					</div>
+
+					<div className="grid grid-cols-2 gap-2 text-[11px]">
+						<div className="bg-slate-50 rounded p-1.5 border border-slate-100">
+							<span className="text-slate-500 block text-[10px]">Pacing Flow</span>
+							<strong className="text-slate-900 tabular-nums">{editorialInsights.pacingScore}%</strong>
+						</div>
+						<div className="bg-slate-50 rounded p-1.5 border border-slate-100">
+							<span className="text-slate-500 block text-[10px]">Opening Hook</span>
+							<strong className="text-slate-900 tabular-nums">{editorialInsights.hookScore}%</strong>
+						</div>
+					</div>
+
+					{editorialInsights.engagementTip && (
+						<p className="text-[11px] text-slate-600 leading-snug border-t border-slate-100 pt-1.5">
+							<strong className="text-[#0a3d62]">Captivate Tip:</strong> {editorialInsights.engagementTip}
+						</p>
+					)}
 				</div>
 			)}
 

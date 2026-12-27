@@ -19,6 +19,7 @@ import { FrontMatterSectionType, FrontMatterDesignKey} from "@/utils/frontMatter
 import AIEditPanel from "./inspector/AIEditPanel";
 import TypographyPanel from "./inspector/TypographyPanel";
 import CoverStudioPanel from "./inspector/CoverStudioPanel";
+import {ChapterEditorialInsights} from "@/components/studio/hooks/useBookProject";
 
 interface StudioInspectorProps {
 	activeTab: InspectorTab;
@@ -66,6 +67,7 @@ interface StudioInspectorProps {
 	bookTitle: string;
 	coverDesign?: CoverDesignState;
 	onUpdateCoverDesign?: (updates: Partial<CoverDesignState>) => void;
+	editorialInsights?: ChapterEditorialInsights | null;
 	onInsertBlock?: (
 		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
 	) => void;
@@ -109,9 +111,10 @@ export default function StudioInspector({
 											onCoverBackgroundChange,
 											onSpineDesignChange,
 											coverBackground,
-								coverDesign,
-								bookTitle,
-								onUpdateCoverDesign
+											coverDesign,
+											bookTitle,
+											onUpdateCoverDesign,
+											editorialInsights
                                         }: StudioInspectorProps) {
 	return (
 		<aside className="bg-white border-l border-slate-200 flex flex-col">
@@ -158,6 +161,7 @@ export default function StudioInspector({
 					suggestions={suggestions}
 					onRunAIScan={onRunAIScan}
 					originalityScore={originalityScore}
+					editorialInsights={editorialInsights}
 					isScanning={isScanningAI}
 					onAcceptAllSuggestions={onAcceptAllSuggestions}
 					onAcceptSuggestion={onAcceptSuggestion}

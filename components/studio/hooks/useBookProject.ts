@@ -683,6 +683,17 @@ export function useBookProject(projectId: string) {
 	};
 
 	const handleDismissSuggestion = (id: string) => {
+
+		const dismissed = suggestions.find((s) => s.id === id);
+		if (dismissed) {
+			void logEditorialTelemetry({
+				allowAiLearning,
+				detectedMood: editorialInsights?.dominantMood,
+				eventType: "ai_edit_rejected",
+				beforeSnippet: dismissed.original,
+				afterSnippet: dismissed.replacement,
+			})
+		}
 		setSuggestions((prev) => prev.filter((s) => s.id !== id));
 	};
 
@@ -724,16 +735,6 @@ export function useBookProject(projectId: string) {
 		} finally {
 			setIsScanningAI(false);
 			setSaveStatus("Saved")
-		}
-		const dismissed = suggestions.find((s) => s.id === id);
-		if (dismissed) {
-			void logEditorialTelemetry({
-				allowAiLearning,
-				detectedMood: editorialInsights?.dominantMood,
-				eventType: "ai_edit_rejected",
-				beforeSnippet: dismissed.original,
-				afterSnippet: dismissed.replacement,
-			})
 		}
 	};
 
@@ -918,6 +919,7 @@ export function useBookProject(projectId: string) {
 		setRetailPrice,
 		isPublishModalOpen,
 		setIsPublishModalOpen,
+		editorialInsights,
 		isPublishedToStore,
 		setIsPublishedToStore,
 		totalWordCount,

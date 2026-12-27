@@ -31,7 +31,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 	};
 
 	const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
-	const [pendingActionAfterAuth, setPendingActionAfterAuth] = useState<(() => Promise<void> | void) | null>(null)
+	const [pendingActionAfterAuth, setPendingActionAfterAuth] = useState<{fn: () => Promise<void> | void;} | null>(null)
 
 
 	const navigateToAppliedEdit = (replacementText: string, pageHint: number) => {
@@ -231,12 +231,13 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					)}
 
 					{studio.workspaceMode === "preview" && (
-						<div className={
-							studio.workspaceMode === "preview"
-								? "flex-1 h-full min-h-0 overflow-x-auto"
-								: "fixed -left-[10000px] top-0 pointer-events-none opacity-0"
-						}
-							 aria-hidden={studio.workspaceMode !== "preview"}
+						<div
+							className={
+								studio.workspaceMode === "preview"
+									? "flex-1 h-full min-h-0 overflow-x-auto"
+									: "fixed -left-[10000px] top-0 pointer-events-none opacity-0"
+							}
+							aria-hidden={studio.workspaceMode !== "preview"}
 						>
 							<ReaderPreview
 								bookTitle={studio.bookTitle}
@@ -256,6 +257,9 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 								coverBackground={studio.coverBackground}
 								coverDesign={studio.coverDesign}
 								activeChapter={studio.activeChapter}
+								chapters={studio.chapters}
+								spineWidth={studio.spineWidth}
+								spineDesign={studio.spineDesign}
 								onReturnToEditor={() => {
 									studio.setWorkspaceMode("edit");
 									setMobilePanel("editor");
@@ -275,6 +279,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				>
 					<StudioInspector
 						activeTab={studio.inspectorTab}
+						editorialInsights={studio.editorialInsights}
 						onSelectTab={(tab) => {
 							studio.setInspectorTab(tab);
 							setIsDesktopInspectorOpen(true);
@@ -453,7 +458,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				allowAiLearning={studio.allowAiLearning}
 				onAllowAiLearningChange={studio.setAllowAiLearning}
 				onRequireAuth={(resumeAction) => {
-					setPendingActionAfterAuth(() => resumeAction);
+					setPendingActionAfterAuth({ fn: resumeAction});
 					setIsAuthModalOpen(true);
 				}}
 				onConfirmPublish={ async () => {
@@ -477,9 +482,9 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				onAuthSuccess={async () => {
 					await studio.syncNowToCloud();
 					if (pendingActionAfterAuth) {
-						const action = pendingActionAfterAuth;
+						const { fn } = pendingActionAfterAuth;
 						setPendingActionAfterAuth(null);
-						await action();
+						await fn();
 					}
 				}} />
 		</div>
