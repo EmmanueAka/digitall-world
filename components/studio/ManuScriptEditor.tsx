@@ -1370,9 +1370,10 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
             if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
             reflowTimeoutRef.current = setTimeout(commitPendingContent, 280);
             if (liveCheckTimeOutRef.current) clearTimeout(liveCheckTimeOutRef.current)
-            liveCheckTimeOutRef.current = setTimeout(() => {
+            liveCheckTimeOutRef.current = setTimeout(async () => {
                 const plainText = pageRefs.current.map((el) => el?.textContent || "").join("\n")
-                setLiveSuggestions(runInstantLiveChecks(plainText))
+                const checks = await runInstantLiveChecks(plainText)
+                setLiveSuggestions(checks)
             }, 350)
         };
 
@@ -1871,9 +1872,10 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 
 // Debounced live checker runs 500ms after typing stops (0ms API latency)
         useEffect(() => {
-            const timer = setTimeout(() => {
+            const timer = setTimeout( async () => {
                 const plainText = pageRefs.current.map((el) => el?.textContent || "").join("\n");
-                setLiveSuggestions(runInstantLiveChecks(plainText));
+                const checks = await runInstantLiveChecks(plainText);
+                setLiveSuggestions(checks);
             }, 500);
             return () => clearTimeout(timer);
         }, [pages]);
@@ -1919,7 +1921,10 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
                                     sug.category === "Originality & Plagiarism"
                                 ) {
                                     grammarRanges.push(range);
-                                } else if (sug.category === "Pacing") {
+                                } else if (
+                                    sug.category === "Pacing" ||
+                                    sug.category === "Tone, Mood & Expression"
+                                ) {
                                     moodRanges.push(range);
                                 } else {
                                     styleRanges.push(range);
@@ -3066,7 +3071,7 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
                                         const hit = activeHighlightRangesRef.current.find(
                                             (item) => item.suggestion.id === sug.id
                                         );
-                                        if (hit) {
+                                        if (hit && sug.id.startsWith("live-")) {
                                             hit.range.deleteContents();
                                             hit.range.insertNode(document.createTextNode(sug.replacement));
                                             const pageIdx = activePageIdxRef.current;

@@ -895,7 +895,7 @@ export function useBookProject(projectId: string) {
 		const plainText = (doc.body.textContent || "").replace(/\s+/g, "").trim();
 
 		const wordCount = plainText.split(/\s+/).filter(Boolean).length
-		if(wordCount < 12 || plainText === lastAutoScannedTextRef.current) return;
+		if(wordCount < 3 || plainText === lastAutoScannedTextRef.current) return;
 
 		const idleTimer = setTimeout(async () => {
 			try {
@@ -922,7 +922,7 @@ export function useBookProject(projectId: string) {
 
 			}
 
-		}, 4000)
+		}, 2500)
 
 		return () => clearTimeout(idleTimer)
 	}, [isHydrated, activeChapter?.id, activeChapter?.content, isScanningAI]);

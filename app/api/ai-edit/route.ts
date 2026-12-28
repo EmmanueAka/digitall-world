@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
+import * as cheerio from "cheerio";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
 export interface AISuggestionPayload {
 	id: string;
 	category:
@@ -62,6 +66,210 @@ async function fetchLearnedEditorialPatterns(): Promise<string> {
 		return `\nLEARNED HOUSE EDITORIAL PREFERENCES (Author-approved past rewrites):\n${examples}\n`;
 	} catch {
 		return "";
+	}
+}
+
+function validateAISuggestions(
+	suggestions: unknown,
+	manuscript: string
+): AISuggestionPayload[] {
+	if (!Array.isArray(suggestions)) {
+		return [];
+	}
+
+	const validCategories = new Set<AISuggestionPayload["category"]>([
+		"Grammar & Punctuation",
+		"Tone, Mood & Expression",
+		"Style & Clarity",
+		"Active Voice",
+		"Book Typography",
+		"Originality & Plagiarism",
+	]);
+
+	return suggestions
+		.filter((item): item is Record<string, unknown> => {
+			return (
+				item !== null &&
+				typeof item === "object" &&
+				!Array.isArray(item)
+			);
+		})
+		.filter((item) => {
+			return (
+				typeof item.original === "string" &&
+				typeof item.replacement === "string" &&
+				typeof item.reason === "string" &&
+				typeof item.category === "string" &&
+				validCategories.has(
+					item.category as AISuggestionPayload["category"]
+				) &&
+				manuscript.includes(item.original)
+			);
+		})
+		.map((item, index) => {
+			const original = item.original as string;
+
+			const replacement = sanitizeReplacementText(
+				item.replacement as string
+			);
+
+			const characterIndex = manuscript.indexOf(original);
+
+			const wordsBefore = manuscript
+				.slice(0, characterIndex)
+				.split(/\s+/)
+				.filter(Boolean).length;
+
+			return {
+				id: `ai-${index}-${characterIndex}`,
+				category: item.category as AISuggestionPayload["category"],
+				page: Math.floor(wordsBefore / 250) + 1,
+				original,
+				replacement,
+				reason: item.reason as string,
+			};
+		})
+		.filter((item) => {
+			return (
+				item.replacement.length > 0 &&
+				item.original !== item.replacement
+			);
+		})
+		.slice(0, 15);
+}
+
+function normalizeForComparison(text: string): string {
+	return text
+		.normalize("NFKC")
+		.toLowerCase()
+		.replace(/[‘’]/g, "'")
+		.replace(/[“”]/g, '"')
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function isPrivateIP(ip: string): boolean {
+	if (ip.includes(":")) {
+		const normalized = ip.toLowerCase();
+
+		return (
+			normalized === "::1" ||
+			normalized === "::" ||
+			normalized.startsWith("fc") ||
+			normalized.startsWith("fd") ||
+			normalized.startsWith("fe8") ||
+			normalized.startsWith("fe9") ||
+			normalized.startsWith("fea") ||
+			normalized.startsWith("feb") ||
+			normalized.startsWith("::ffff:")
+		);
+	}
+
+	const parts = ip.split(".").map(Number);
+
+	if (parts.length !== 4 || parts.some(n => !Number.isInteger(n))) {
+		return true;
+	}
+
+	const [a, b, c] = parts;
+
+	return (
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		a >= 224 ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 168) ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 192 && b === 0 && c === 0) ||
+		(a === 198 && (b === 18 || b === 19))
+	);
+}
+
+async function isSafePublicUrl(value: string): Promise<boolean> {
+	try {
+		const url = new URL(value);
+
+		if (!["http:", "https:"].includes(url.protocol)) {
+			return false;
+		}
+
+		if (url.username || url.password) {
+			return false;
+		}
+
+		if (url.port && !["80", "443"].includes(url.port)) {
+			return false;
+		}
+
+		const addresses = await lookup(url.hostname, { all: true });
+
+		return (
+			addresses.length > 0 &&
+			addresses.every(address =>
+				!isPrivateIP(address.address)
+			)
+		);
+	} catch {
+		return false;
+	}
+}
+
+async function verifySourceText(
+	sourceUrl: string,
+	candidate: string
+): Promise<boolean> {
+	if (!(await isSafePublicUrl(sourceUrl))) {
+		return false;
+	}
+
+	try {
+		const response = await fetch(sourceUrl, {
+			signal: AbortSignal.timeout(8000),
+			redirect: "manual",
+			headers: {
+				Accept: "text/html",
+			},
+		});
+
+		if (!response.ok) {
+			return false;
+		}
+
+		const contentType = response.headers.get("content-type") || "";
+
+		if (!contentType.includes("text/html")) {
+			return false;
+		}
+
+		const contentLength = Number(
+			response.headers.get("content-length") || 0
+		);
+
+		if (contentLength > 1_000_000) {
+			return false;
+		}
+
+		const html = await response.text();
+
+		if (html.length > 1_000_000) {
+			return false;
+		}
+
+		const $ = cheerio.load(html);
+
+		$("script, style, nav, footer, header, noscript").remove();
+
+		const sourceText = normalizeForComparison(
+			$("body").text()
+		);
+
+		const manuscriptText = normalizeForComparison(candidate);
+
+		return sourceText.includes(manuscriptText);
+	} catch {
+		return false;
 	}
 }
 
@@ -140,15 +348,23 @@ function analyzeChapterMoodAndPacing(text: string): ChapterEditorialInsights {
 	let authorIntent = "Developing narrative flow and character perspective";
 	let recommendedApproach = "Anchor abstract thoughts in concrete sensory details and vary sentence length to guide reader emotion";
 
-	if (dominantMood === "Supenseful & Tense"){
+	if (dominantMood === "Suspenseful & Tense") {
 		authorIntent = "Building tension and keeping the reader guessing";
-		recommendedApproach = "Use shorter, clipped sentences as danger approaches and withhold full answers until the end of the scene.";
-	}else if (dominantMood === "melancholic & Reflective"){
+
+		recommendedApproach =
+			"Use shorter, clipped sentences as danger approaches and withhold full answers until the end of the scene.";
+
+	} else if (dominantMood === "Melancholic & Reflective") {
 		authorIntent = "Evoking empathy and emotional resonance";
-		recommendedApproach = "Show grief or nostalgia through small physical objects and quiet gestures rather than stating the emotion directly.";
-	}else if (dominantMood === "Analytical & Authoritative"){
+
+		recommendedApproach =
+			"Show grief or nostalgia through small physical objects and quiet gestures rather than stating the emotion directly.";
+
+	} else if (dominantMood === "Analytical & Authoritative") {
 		authorIntent = "Teaching a framework and establishing credibility";
-		recommendedApproach = "Lead with a bold claim, back it with a concrete real-world example, and close the section with an actionable takaway."
+
+		recommendedApproach =
+			"Lead with a bold claim, back it with a concrete real-world example, and close the section with an actionable takeaway.";
 	}
 
 	return {
@@ -197,63 +413,139 @@ function detectInternalDuplication(text: string): AISuggestionPayload[] {
 	return findings.slice(0, 6);
 }
 
-async function checkExternalWebMatches(text: string): Promise<{
+async function checkExternalWebMatches(
+	text: string
+): Promise<{
 	matches: AISuggestionPayload[];
 	checkedCount: number;
 }> {
+	const apiKey = process.env.BRAVE_SEARCH_API_KEY;
+
+	if (!apiKey) {
+		return {
+			matches: [],
+			checkedCount: 0,
+		};
+	}
+
 	const sentences = text
 		.split(/(?<=[.!?])\s+/)
-		.map((s) => s.trim())
-		.filter((s) => {
-			const words = s.split(/\s+/);
-			return words.length >= 10 && words.length <= 24 && !/^["“].*["”]$/.test(s);
+		.map(s => s.trim())
+		.filter(s => {
+			const wordCount = s.split(/\s+/).length;
+
+			return wordCount >= 10 && wordCount <= 24;
 		});
 
-	const step = Math.max(1, Math.floor(sentences.length / 4));
-	const samples = sentences.filter((_, i) => i % step === 0).slice(0, 4);
+	const step = Math.max(
+		1,
+		Math.floor(sentences.length / 4)
+	);
+
+	const samples = sentences
+		.filter((_, index) => index % step === 0)
+		.slice(0, 4);
+
 	const matches: AISuggestionPayload[] = [];
+
+	let checkedCount = 0;
 
 	for (let i = 0; i < samples.length; i++) {
 		const candidate = samples[i];
+
 		try {
-			const query = encodeURIComponent(`"${candidate}"`);
-			const searchUrl = `https://duckduckgo.com/html/?q=${query}`;
-			const res = await fetch(searchUrl, {
-				headers: { "User-Agent": "Mozilla/5.0" },
+			const query = `"${candidate}"`;
+
+			const searchUrl = new URL(
+				"https://api.search.brave.com/res/v1/web/search"
+			);
+
+			searchUrl.searchParams.set("q", query);
+			searchUrl.searchParams.set("count", "5");
+
+			const response = await fetch(searchUrl, {
+				signal: AbortSignal.timeout(10000),
+				headers: {
+					Accept: "application/json",
+					"X-Subscription-Token": apiKey,
+				},
 			});
 
-			if (!res.ok) continue;
-			const html = await res.text();
+			if (!response.ok) {
+				continue;
+			}
 
-			const hasExactMatch =
-				!html.includes("No results found") &&
-				html.toLowerCase().includes(candidate.slice(0, 45).toLowerCase());
+			const data: unknown = await response.json();
 
-			if (hasExactMatch) {
-				const urlMatch = html.match(/class="result__url"[^>]*href="([^"]+)"/i);
-				const page = Math.max(1, Math.ceil((i * step + 1) / 12));
+			if (
+				typeof data !== "object" ||
+				data === null ||
+				!("web" in data)
+			) {
+				continue;
+			}
+
+			const web = (data as {
+				web?: {
+					results?: Array<{
+						url?: string;
+					}>;
+				};
+			}).web;
+
+			const results = web?.results ?? [];
+
+			checkedCount++;
+
+			for (const result of results.slice(0, 5)) {
+				if (!result.url) {
+					continue;
+				}
+
+				const verified = await verifySourceText(
+					result.url,
+					candidate
+				);
+
+				if (!verified) {
+					continue;
+				}
+
+				const sentenceIndex = text.indexOf(candidate);
+
+				const wordsBefore = text
+					.slice(0, sentenceIndex)
+					.split(/\s+/)
+					.filter(Boolean).length;
+
+				const page = Math.floor(wordsBefore / 250) + 1;
 
 				matches.push({
-					id: `plag-web-${i}-${Date.now()}`,
+					id: `similarity-${i}-${matches.length}`,
 					category: "Originality & Plagiarism",
 					page,
 					original: candidate,
-					replacement: `“${candidate}”`,
+					replacement: candidate,
 					reason:
-						"Exact phrase match found on external web sources—wrapped in quotation marks for proper attribution.",
-					sourceUrl: urlMatch?.[1]
-						? urlMatch[1].startsWith("http")
-							? urlMatch[1]
-							: `https://${urlMatch[1]}`
-						: undefined,
+						"Matching passage verified on an external webpage. Review the source, publication date, and attribution before making changes.",
+					sourceUrl: result.url,
 				});
+
+				// Report one verified source per sampled sentence.
+				break;
 			}
-		} catch {
-			// Skip if request times out
+		} catch (error) {
+			console.error(
+				"[similarity-check] Verification error:",
+				error
+			);
 		}
 	}
 
-	return { matches, checkedCount: samples.length };
+	return {
+		matches,
+		checkedCount,
+	};
 }
 function runDeepEditorialRules(text: string): AISuggestionPayload[] {
 	const results: AISuggestionPayload[] = [];
@@ -382,11 +674,12 @@ export async function POST(req: NextRequest) {
 
 		const baselineInsights = analyzeChapterMoodAndPacing(text);
 
-		const [internalDups, webCheck, learnedPatterns] = await Promise.all([
-			Promise.resolve(detectInternalDuplication(text)),
-			checkExternalWebMatches(text),
-			fetchLearnedEditorialPatterns(),
-		]);
+		const [internalDups, webCheck, learnedPatterns] =
+			await Promise.all([
+				Promise.resolve(detectInternalDuplication(text)),
+				checkExternalWebMatches(text),
+				fetchLearnedEditorialPatterns(),
+			]);
 
 		let aiSuggestions: AISuggestionPayload[] = [];
 		let finalInsights: ChapterEditorialInsights = baselineInsights;
@@ -396,12 +689,13 @@ export async function POST(req: NextRequest) {
 
 		const editorialPrompt = `You are a master literary editor and Amazon KDP publishing specialist.
 Perform a deep editorial review of the manuscript excerpt below covering:
-1. "Tone, Mood & Expression": Elevate flat descriptions, emotional pacing, sensory imagery, and expressive voice to make the book captivating.
-2. "Active Voice": Replace passive or weak filter verbs with vivid, direct action.
-3. "Style & Clarity": Tighten wordiness and improve sentence rhythm.
-4. "Grammar & Punctuation": Fix grammar, punctuation, and dialogue formatting.
+Perform a deep editorial review of the manuscript excerpt below covering:
+1. "Grammar & Punctuation": Fix ALL spelling mistakes, garbled typos, capitalization (like lowercase 'i'), grammar, and punctuation.
+2. "Tone, Mood & Expression": Elevate flat descriptions, emotional pacing, and sensory imagery to match the scene's mood and author intent.
+3. "Active Voice": Replace passive or weak filter verbs with vivid action.
+4. "Style & Clarity": Tighten wordiness and improve sentence flow.
 5. "Book Typography": Convert straight quotes to curly quotes and "--" to em-dashes.
-6. "Originality & Plagiarism": Flag unattributed quotes, lyrics, or cliché passages and provide a fresh paraphrase.
+6. "Originality & Plagiarism": Flag unattributed quotes or cliché passages.
 ${learnedPatterns}
 CRITICAL RULES:
 - Return ONLY a valid JSON object with:
@@ -423,7 +717,7 @@ Manuscript:
 ${text.slice(0, 15000)}`;
 
 		if (geminiKey) {
-			const geminiUrl = `https://googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?k=${geminiKey}`;
+			const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`;
 			const res = await fetch(geminiUrl, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -441,10 +735,10 @@ ${text.slice(0, 15000)}`;
 				const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
 				const parsed = JSON.parse(rawText);
 				if (Array.isArray(parsed.suggestions)) {
-					aiSuggestions = parsed.suggestions.map((s: AISuggestionPayload) => ({
-						...s,
-						replacement: sanitizeReplacementText(s.replacement || ""),
-					}));
+					aiSuggestions = validateAISuggestions(
+						parsed.suggestions,
+						text.slice(0, 15000)
+					);
 				}
 				if (parsed.insights && typeof parsed.insights.dominantMood === "string") {
 					finalInsights = {
@@ -454,7 +748,7 @@ ${text.slice(0, 15000)}`;
 				}
 			}
 		} else if (openAiKey) {
-			const res = await fetch("https://openai.com/v1/chat/completions", {
+			const res = await fetch("https://api.openai.com/v1/chat/completions", {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -487,8 +781,18 @@ ${text.slice(0, 15000)}`;
 		}
 
 		const heuristicSuggestions = runDeepEditorialRules(text);
-		const combinedEditorial =
-			aiSuggestions.length > 0 ? aiSuggestions : heuristicSuggestions;
+		const seenEditorialOriginals = new Set(
+			aiSuggestions.map((suggestion) => suggestion.original.toLowerCase())
+		);
+		const combinedEditorial = [
+			...aiSuggestions,
+			...heuristicSuggestions.filter((suggestion) => {
+				const key = suggestion.original.toLowerCase();
+				if (seenEditorialOriginals.has(key)) return false;
+				seenEditorialOriginals.add(key);
+				return true;
+			}),
+		];
 
 		const allSuggestions = [
 			...webCheck.matches,
@@ -496,20 +800,13 @@ ${text.slice(0, 15000)}`;
 			...combinedEditorial,
 		];
 
-		const plagiarismFlags = allSuggestions.filter(
-			(s) => s.category === "Originality & Plagiarism"
-		).length;
-		const totalWords = Math.max(1, text.split(/\s+/).length);
-		const penalty = Math.min(
-			65,
-			plagiarismFlags * 12 +
-			Math.round((plagiarismFlags / Math.max(1, totalWords / 250)) * 5)
-		);
-		const originalityScore = Math.max(35, 100 - penalty);
+		const originalityScore: number | null = null;
+		const verifiedSimilarityCount = webCheck.matches.length;
 
 		return NextResponse.json({
 			suggestions: allSuggestions,
 			originalityScore,
+			verifiedSimilarityCount,
 			checkedSentences: webCheck.checkedCount,
 			insights: finalInsights,
 		});

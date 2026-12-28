@@ -1,5 +1,6 @@
 // utils/liveEditorialChecker.ts
 import type { AISuggestion } from "@/components/studio/types";
+import Typo from "typo-js";
 
 const COMMON_MISSPELLINGS: Record<string, string> = {
     recorgnise: "recognise",
@@ -55,6 +56,36 @@ const COMMON_MISSPELLINGS: Record<string, string> = {
     infact: "in fact",
 };
 
+let dictionaryInstance: Typo | null;
+let isDictionaryLoading = false
+
+export async function getEnglishDictionary(): Promise<Typo | null> {
+    if (dictionaryInstance) return dictionaryInstance;
+    if (isDictionaryLoading || typeof window === "undefined") return null;
+
+    isDictionaryLoading = true;
+    try {
+        const [affRes, dicRes] = await Promise.all([
+            fetch("/dictionaries/en_US/en_US.aff"),
+            fetch("/dictionaries/en_US/en_US.dic"),
+        ]);
+        if (!affRes.ok || !dicRes.ok) {
+            throw new Error(
+                `Dictionary request failed (aff: ${affRes.status}, dic: ${dicRes.status})`
+            );
+        }
+        const [affData, dicData] = await Promise.all([affRes.text(), dicRes.text()]);
+        dictionaryInstance = new Typo("en_US", affData, dicData);
+    } catch (error) {
+        console.error("[live-editorial-check] Failed to load the English dictionary:", error);
+    } finally {
+        isDictionaryLoading = false;
+    }
+    return dictionaryInstance;
+}
+
+
+
 function matchCase(source: string, target: string): string {
     if (source === source.toUpperCase()) return target.toUpperCase();
     if (source[0] === source[0].toUpperCase()) {
@@ -63,10 +94,10 @@ function matchCase(source: string, target: string): string {
     return target;
 }
 
-export function runInstantLiveChecks(text: string): AISuggestion[] {
+export async function runInstantLiveChecks(text: string): Promise<AISuggestion[]> {
     if (!text.trim()) return [];
     const results: AISuggestion[] = [];
-
+    const flaggedOffsets = new Set<string>();
     const addMatches = (
         regex: RegExp,
         category: AISuggestion["category"],
@@ -79,6 +110,7 @@ export function runInstantLiveChecks(text: string): AISuggestion[] {
             const original = m[0];
             const replacement = buildReplacement(m);
             if (original && replacement && original !== replacement) {
+                flaggedOffsets.add(`${m.index}-${original}`)
                 results.push({
                     id: `live-${category}-${m.index}-${original}`,
                     category,
@@ -181,7 +213,7 @@ export function runInstantLiveChecks(text: string): AISuggestion[] {
     };
     addMatches(
         /\bvery\s+(sad|happy|angry|scared|tired|cold|hot|big|small|quiet|loud|good|bad)\b/gi,
-        "Pacing",
+        "Tone, Mood & Expression",
         (m) => {
             const vivid = vividMap[m[1].toLowerCase()] || m[1];
             return m[0][0] === "V" ? vivid.charAt(0).toUpperCase() + vivid.slice(1) : vivid;
@@ -203,6 +235,36 @@ export function runInstantLiveChecks(text: string): AISuggestion[] {
         (m) => `${m[1]}—${m[2]}`,
         "Convert double hyphens to a print-ready em-dash (—)."
     );
+
+    const dict = await getEnglishDictionary();
+    if (dict) {
+        const wordRegex = /\b([a-zA-Z]{2,})\b/g;
+        let m: RegExpExecArray | null;
+        while ((m = wordRegex.exec(text)) !== null) {
+            if (results.length >=45) break;
+            const word = m[1];
+            const key = `${m.index}-${word}`;
+            if (flaggedOffsets.has(key))continue;
+
+            if (!dict.check(word)){
+                const suggestions = dict.suggest(word, 3);
+                const topFix = suggestions[0];
+                if (topFix && topFix !== word){
+                    flaggedOffsets.add(key);
+                    results.push({
+                        id: `live-spell-${m.index}-${word}`,
+                        category: "Grammar & Punctuation",
+                        page: 1,
+                        original: word,
+                        replacement: topFix,
+                        reason: suggestions.length > 1
+                        ? `Possible spelling error. Suggestions: ${suggestions.join(", ")}`
+                            : `Possible spelling error-did you mean "${topFix}"?`,
+                    });
+                }
+            }
+        }
+    }
 
     return results;
 }

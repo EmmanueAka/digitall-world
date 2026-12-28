@@ -61,7 +61,7 @@ export interface Chapter {
 
 export interface AISuggestion {
 	id: string;
-	category: "Grammar & Punctuation"| "Active Voice" | "Style & Clarity" | "Book Typography" | "Originality & Plagiarism" | "Typography" | "Pacing";
+	category: "Grammar & Punctuation" | "Tone, Mood & Expression" | "Active Voice" | "Style & Clarity" | "Book Typography" | "Originality & Plagiarism" | "Typography" | "Pacing";
 	page: number;
 	original: string;
 	replacement: string;

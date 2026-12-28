@@ -29,6 +29,7 @@ const CATEGORIES = [
 	"All",
 	"Originality & Plagiarism",
 	"Grammar & Punctuation",
+	"Tone, Mood & Expression",
 	"Book Typography",
 	"Style & Clarity",
 	"Active Voice",
@@ -145,6 +146,8 @@ export default function AIEditPanel({
 									? "Plagiarism"
 									: cat === "Grammar & Punctuation"
 										? "Grammar"
+										: cat === "Tone, Mood & Expression"
+										? "Mood"
 										: cat === "Book Typography"
 											? "Typography"
 											: cat === "Style & Clarity"
