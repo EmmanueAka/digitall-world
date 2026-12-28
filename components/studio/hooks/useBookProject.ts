@@ -489,7 +489,7 @@ export function useBookProject(projectId: string) {
 			saveTimerRef.current = setTimeout(() => {
 				setSaveStatus("Saved");
 			}, 400);
-		}, 1000);
+		}, 3500);
 
 		return () => {
 			if (saveTimerRef.current) clearTimeout(saveTimerRef.current);

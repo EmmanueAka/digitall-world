@@ -1368,13 +1368,13 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
             pendingGlobalRangeRef.current = null;
             pendingPageHtmlRef.current.set(pageIndex, newHtml);
             if (reflowTimeoutRef.current) clearTimeout(reflowTimeoutRef.current);
-            reflowTimeoutRef.current = setTimeout(commitPendingContent, 280);
+            reflowTimeoutRef.current = setTimeout(commitPendingContent, 2500);
             if (liveCheckTimeOutRef.current) clearTimeout(liveCheckTimeOutRef.current)
             liveCheckTimeOutRef.current = setTimeout(async () => {
                 const plainText = pageRefs.current.map((el) => el?.textContent || "").join("\n")
                 const checks = await runInstantLiveChecks(plainText)
                 setLiveSuggestions(checks)
-            }, 350)
+            }, 900)
         };
 
         useLayoutEffect(() => {
