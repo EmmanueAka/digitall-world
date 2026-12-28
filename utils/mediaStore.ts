@@ -43,29 +43,48 @@ export async function compressImageToBlob(
 	const ctx = canvas.getContext("2d")!;
 
 	if (source instanceof HTMLCanvasElement) {
-		const scale = Math.min(1, maxDim / Math.max(source.width, source.height));
-		canvas.width = Math.round(source.width * scale);
-		canvas.height = Math.round(source.height * scale);
+		const scale = Math.min(1, maxDim / Math.max(source.width || 1, source.height || 1));
+		canvas.width = Math.max(1, Math.round(source.width * scale));
+		canvas.height = Math.max(1, Math.round(source.height * scale));
 		ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
 	} else {
-		const bitmap = await createImageBitmap(source);
-		const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-		canvas.width = Math.round(bitmap.width * scale);
-		canvas.height = Math.round(bitmap.height * scale);
-		ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-		bitmap.close();
+		try {
+			const bitmap = await createImageBitmap(source);
+			const scale = Math.min(1, maxDim / Math.max(bitmap.width || 1, bitmap.height || 1));
+			canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+			canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+			ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+			bitmap.close();
+		} catch {
+			// Fallback via <img> element if createImageBitmap rejects the format
+			const fallbackUrl = URL.createObjectURL(source);
+			try {
+				const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+					const el = new Image();
+					el.onload = () => resolve(el);
+					el.onerror = reject;
+					el.src = fallbackUrl;
+				});
+				const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+				canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+				canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+				ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+			} catch {
+				// Return original blob untouched if browser cannot decode
+				return { blob: source, width: 400, height: 300 };
+			} finally {
+				URL.revokeObjectURL(fallbackUrl);
+			}
+		}
 	}
 
 	const blob = await new Promise<Blob>((resolve) => {
-		canvas.toBlob(
-			(b) => resolve(b || new Blob()),
-			"image/webp",
-			quality
-		);
+		canvas.toBlob((b) => resolve(b && b.size > 0 ? b : source instanceof Blob ? source : new Blob()), "image/webp", quality);
 	});
 
 	return { blob, width: canvas.width, height: canvas.height };
 }
+
 
 /**
  * Saves a compressed image Blob to IndexedDB and returns a fast blob: URL + mediaId.
@@ -92,22 +111,25 @@ export async function storeMediaAsset(
 			tx.oncomplete = () => resolve();
 			tx.onerror = () => reject(tx.error);
 		});
-	}catch {
-
-	}
-
-const r2Url = await uploadBlobToCloudflareR2(blob,
-	`${mediaId}.webp`, folder || "manuscript-media");
-
-	if(r2Url){
-		objectUrlCache.set(mediaId, r2Url);
-		return { mediaId, objectUrl: r2Url };
+	} catch {
+		// Ignore IndexedDB quota errors
 	}
 
 	const localBlobUrl = URL.createObjectURL(blob);
-	objectUrlCache.set(mediaId, localBlobUrl)
+	objectUrlCache.set(mediaId, localBlobUrl);
+
+	// Upload to R2 in the background so opening/uploading never blocks the UI
+	void uploadBlobToCloudflareR2(blob, `${mediaId}.webp`, folder || "manuscript-media").then(
+		(r2Url) => {
+			if (r2Url) {
+				objectUrlCache.set(mediaId, r2Url);
+			}
+		}
+	);
+
 	return { mediaId, objectUrl: localBlobUrl };
 }
+
 
 /**
  * Rehydrates all `data-media-id` <img> tags inside saved chapter HTML on page reload.

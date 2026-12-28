@@ -456,7 +456,34 @@ export default function CoverStudioPanel({
 				</summary>
 				<div className="border-t border-slate-200 p-2 max-h-72 overflow-y-auto">
 					{BOOK_COVER_TEMPLATES.map((template) => (
-						<button key={template.key} type="button" onClick={() => onUpdateCoverDesign?.({ selectedTemplateKey: template.key as CoverTemplateKey, zonesOverrides: { ...zonesOverrides, ...template.zones, frontTextShadowPreset: zonesOverrides.frontTextShadowPreset, frontTextShadowColor: zonesOverrides.frontTextShadowColor, frontTextShadowBlur: zonesOverrides.frontTextShadowBlur, frontTextShadowOffsetX: zonesOverrides.frontTextShadowOffsetX, frontTextShadowOffsetY: zonesOverrides.frontTextShadowOffsetY } })} className={`mb-1.5 flex w-full items-center gap-2 rounded-md border p-2 text-left ${coverDesign?.selectedTemplateKey === template.key ? 'border-[#0a3d62] bg-[#f4fafe]' : 'border-slate-200 hover:bg-slate-50'}`}>
+						<button
+							key={template.key}
+							type="button"
+							onClick={() =>
+								onUpdateCoverDesign?.({
+									selectedTemplateKey: template.key as CoverTemplateKey,
+									customFrontBgUrl: null,
+									customBackBgUrl: null,
+									zonesOverrides: {
+										...zonesOverrides,
+										...template.zones,
+										hideTemplateArt: false,
+										frontTextShadowPreset: zonesOverrides.frontTextShadowPreset,
+										frontTextShadowColor: zonesOverrides.frontTextShadowColor,
+										frontTextShadowBlur: zonesOverrides.frontTextShadowBlur,
+										frontTextShadowOffsetX: zonesOverrides.frontTextShadowOffsetX,
+										frontTextShadowOffsetY: zonesOverrides.frontTextShadowOffsetY,
+									},
+								})
+							}
+							className={`mb-1.5 flex w-full items-center gap-2 rounded-md border p-2 text-left ${
+								coverDesign?.selectedTemplateKey === template.key
+									? "border-[#0a3d62] bg-[#f4fafe]"
+									: "border-slate-200 hover:bg-slate-50"
+							}`}
+						>
+
+
 							<div className="h-12 w-8 shrink-0 border border-slate-300 bg-cover bg-center" style={{ backgroundImage: `url(${template.frontBgImageUrl})` }} />
 							<div className="min-w-0 flex-1"><p className="truncate text-[11px] font-bold text-slate-800">{template.name}</p><p className="text-[9px] text-slate-500">{template.genreCategory}</p></div>
 						</button>
@@ -570,12 +597,14 @@ export default function CoverStudioPanel({
 							<button
 								key={bg.key}
 								type="button"
-								onClick={() => onCoverBackgroundChange?.(bg.key)}
-								className={`p-2 rounded-lg border text-left transition flex items-center gap-2 ${
-									isSelected
-										? "border-[#0a3d62] bg-[#f4fafe] ring-1 ring-[#0a3d62]"
-										: "border-slate-200 bg-white hover:bg-slate-50"
-								}`}
+								onClick={() => {
+									onCoverBackgroundChange?.(bg.key);
+									onUpdateCoverDesign?.({
+										customFrontBgUrl: null,
+										customBackBgUrl: null,
+										zonesOverrides: { ...zonesOverrides, hideTemplateArt: true },
+									});
+								}}
 							>
 								<div
 									style={{

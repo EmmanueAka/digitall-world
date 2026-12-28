@@ -1056,12 +1056,23 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
 
 
         const applyFontSize = (size: number) => {
-            if (formatTarget === "body") {
-                captureSelection(activePageIdxRef.current);
-            }
             setFontSize(size);
-            applySelectionStyle({fontSize: `${size}px`});
+            if (formatTarget === "header") {
+                updateLayout({ headerFontSize: `${size}px` });
+                return;
+            }
+            if (formatTarget === "footer") {
+                updateLayout({ footerFontSize: `${size}px` });
+                return;
+            }
+            if (formatTarget === "pageNumber") {
+                updateLayout({ pageNumberFontSize: `${size}px` });
+                return;
+            }
+            captureSelection(activePageIdxRef.current);
+            applySelectionStyle({ fontSize: `${size}px` });
         };
+
 
         const handleResizeSelectedImage = (widthPercent: string) => {
             const el = selectedImgElRef.current;
@@ -1285,10 +1296,23 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
             loadGoogleFont(fontName);
             setSelectedFontName(fontName);
             const fontObj = fontOptions.find((f) => f.name === fontName);
-            if (fontObj) {
-                applySelectionStyle({fontFamily: fontObj.cssFamily});
+            if (!fontObj) return;
+
+            if (formatTarget === "header") {
+                updateLayout({ headerFontFamily: fontObj.cssFamily });
+                return;
             }
+            if (formatTarget === "footer") {
+                updateLayout({ footerFontFamily: fontObj.cssFamily });
+                return;
+            }
+            if (formatTarget === "pageNumber") {
+                updateLayout({ pageNumberFontFamily: fontObj.cssFamily });
+                return;
+            }
+            applySelectionStyle({ fontFamily: fontObj.cssFamily });
         };
+
 
         const pushHistoryAndUpdate = (nextContent: string) => {
             if (nextContent === chapter.content) return;
@@ -1871,14 +1895,6 @@ const ManuscriptEditor = React.forwardRef<ManuscriptEditorHandle, ManuscriptEdit
         }, [suggestions, liveSuggestions, ignoredLiveIds]);
 
 // Debounced live checker runs 500ms after typing stops (0ms API latency)
-        useEffect(() => {
-            const timer = setTimeout( async () => {
-                const plainText = pageRefs.current.map((el) => el?.textContent || "").join("\n");
-                const checks = await runInstantLiveChecks(plainText);
-                setLiveSuggestions(checks);
-            }, 500);
-            return () => clearTimeout(timer);
-        }, [pages]);
 
 // Paint wavy squiggly underlines via CSS.highlights without touching DOM nodes or caret
         useEffect(() => {

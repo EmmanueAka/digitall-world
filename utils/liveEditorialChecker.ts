@@ -240,16 +240,24 @@ export async function runInstantLiveChecks(text: string): Promise<AISuggestion[]
     if (dict) {
         const wordRegex = /\b([a-zA-Z]{2,})\b/g;
         let m: RegExpExecArray | null;
-        while ((m = wordRegex.exec(text)) !== null) {
-            if (results.length >=45) break;
-            const word = m[1];
-            const key = `${m.index}-${word}`;
-            if (flaggedOffsets.has(key))continue;
+        let wordsChecked = 0;
+        let spellErrorsFound = 0;
 
-            if (!dict.check(word)){
-                const suggestions = dict.suggest(word, 3);
+        while ((m = wordRegex.exec(text)) !== null) {
+            if (results.length >= 30 || wordsChecked >= 1500 || spellErrorsFound >= 10) break;
+            wordsChecked++;
+            const word = m[1];
+            // Skip capitalized proper nouns/acronyms to avoid slow suggest() scans
+            if (word[0] === word[0].toUpperCase()) continue;
+
+            const key = `${m.index}-${word}`;
+            if (flaggedOffsets.has(key)) continue;
+
+            if (!dict.check(word)) {
+                spellErrorsFound++;
+                const suggestions = dict.suggest(word, 1);
                 const topFix = suggestions[0];
-                if (topFix && topFix !== word){
+                if (topFix && topFix !== word) {
                     flaggedOffsets.add(key);
                     results.push({
                         id: `live-spell-${m.index}-${word}`,
@@ -257,9 +265,7 @@ export async function runInstantLiveChecks(text: string): Promise<AISuggestion[]
                         page: 1,
                         original: word,
                         replacement: topFix,
-                        reason: suggestions.length > 1
-                        ? `Possible spelling error. Suggestions: ${suggestions.join(", ")}`
-                            : `Possible spelling error-did you mean "${topFix}"?`,
+                        reason: `Possible spelling error — did you mean "${topFix}"?`,
                     });
                 }
             }

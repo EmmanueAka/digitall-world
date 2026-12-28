@@ -738,8 +738,8 @@ export function useBookProject(projectId: string) {
 	};
 
 	const handleResetProject = async () => {
-		const confirmed = window.confirm (
-			"Clear this project and reset to blank manuscript? All current chapters, formatting, and custom cover uploads in this workspace will be deleted "
+		const confirmed = window.confirm(
+			"Clear this project and reset to blank manuscript? All current chapters, formatting, and custom cover uploads in this workspace will be deleted."
 		);
 		if (!confirmed) return;
 
@@ -750,17 +750,17 @@ export function useBookProject(projectId: string) {
 			title: "Chapter 1",
 			subtitle: "",
 			pageStart: 1,
-			content: "<p> Start writing your book here...</p>"
+			content: "<p>Start writing your book here...</p>",
 		};
 
-		setBookTitle("Untitle Manuscript");
+		setBookTitle("Untitled Manuscript");
 		setSubtitle("");
 		setFileName("untitled_manuscript.docx");
 		setChapters([blankChapter]);
-		setActiveChapterId(blankChapter.id)
+		setActiveChapterId(blankChapter.id);
 		setSuggestions([]);
 		setEditorialInsights(null);
-		setOriginalityScore(null)
+		setOriginalityScore(null);
 		setDropCapsEnabled(false);
 		setTrimSize('6" × 9"');
 		setPaperStock("60# Cream");
@@ -775,24 +775,24 @@ export function useBookProject(projectId: string) {
 		setAuthorBio("");
 		setIsPublishedToStore(false);
 		setSourceFileUrl(null);
-		setWorkspaceMode("edit")
+		setWorkspaceMode("edit");
 
 		try {
 			await saveProjectToDB(`digitall_book_project_${projectId}`, {
-				bookTitle: "Untitle Manuscript",
+				bookTitle: "Untitled Manuscript",
 				subtitle: "",
 				fileName: "untitled_manuscript.docx",
 				chapters: [blankChapter],
-				activeChapterId: activeChapter.id,
+				activeChapterId: blankChapter.id,
 				coverDesign: DEFAULT_COVER_DESIGN_STATE,
 				isPublishedToStore: false,
 				updatedAt: Date.now(),
-			})
-		}catch{
-
+			});
+		} catch {
+			// Ignore local storage errors
 		}
 
-		if(currentUser){
+		if (currentUser) {
 			const supabase = createClient();
 			await supabase
 				.from("book_projects")
@@ -804,20 +804,20 @@ export function useBookProject(projectId: string) {
 					export_epub_url: null,
 					is_published: false,
 					project_data: {
-						bookTitle: "uUntitled Manuscript",
+						bookTitle: "Untitled Manuscript",
 						chapters: [blankChapter],
 						activeChapterId: blankChapter.id,
 					},
 					updated_at: new Date().toISOString(),
 				})
 				.eq("id", projectId)
-				.eq("user_id", currentUser.id)
+				.eq("user_id", currentUser.id);
 		}
 
 		isCloudDirtyRef.current = false;
 		setSaveStatus("Saved");
+	};
 
-	}
 
 	const handleAIAutoEdit = async () => {
 		if (!activeChapter?.content) return;

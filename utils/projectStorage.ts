@@ -71,20 +71,22 @@ export async function saveProjectToDB<T>(key: string, payload: T): Promise<void>
 	}
 }
 
-export async function loadProjectFromCloudOrLocal<T>(projectId: string): Promise<T | null>{
+export async function loadProjectFromCloudOrLocal<T>(projectId: string): Promise<T | null> {
 	const supabase = createClient();
-	const { data: { user } } = await supabase.auth.getUser();
+	const {
+		data: { user },
+	} = await supabase.auth.getUser();
 
-	if(user){
+	if (user) {
 		const { data, error } = await supabase
 			.from("book_projects")
 			.select("project_data")
 			.eq("id", projectId)
 			.eq("user_id", user.id)
-			.select();
+			.maybeSingle();
 
-		const row = data as { project_data?: T} | null;
-		if (!error && row?.project_data && Object.keys(row?.project_data).length > 0) {
+		const row = data as { project_data?: T } | null;
+		if (!error && row?.project_data && Object.keys(row.project_data).length > 0) {
 			return row.project_data;
 		}
 	}
