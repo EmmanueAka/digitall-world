@@ -191,6 +191,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 							trimSize={studio.trimSize}
 							onTrimSizeChange={studio.setTrimSize}
 							estimatedPages={studio.estimatedPages}
+							suggestions={studio.suggestions}
 							dropCapsEnabled={studio.dropCapsEnabled}
 							headingStyle={studio.headingStyle}
 							lineSpacing={studio.lineSpacing}
@@ -199,6 +200,8 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 							onUpdatePageLayout={studio.handleUpdatePageLayout}
 							onToggleDropCaps={() => studio.setDropCapsEnabled((prev) => !prev)}
 							onUpdateChapter={studio.handleUpdateChapter}
+							onAcceptSuggestion={studio.handleAcceptSuggestion}
+							onDismissSuggestion={studio.handleDismissSuggestion}
 
 						/>
 					)}
@@ -469,7 +472,7 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					studio.setIsPublishModalOpen(false);
 				}}
 
-				onDownloadFile={studio.handleDownloadFile} isAuthenticated={false}			/>
+				onDownloadFile={studio.handleDownloadFile} isAuthenticated={Boolean(studio.currentUser)}			/>
 
 			<AuthModal
 				isOpen={isAuthModalOpen}

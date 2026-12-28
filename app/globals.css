@@ -104,6 +104,21 @@
     --foreground: #141d23;
 }
 
+::highlight(studio-grammar){
+    text-decoration: wavy underline #e11d48 1.5px;
+    background-color: rgba(255, 29, 72, 0.08);
+}
+
+::highlight(studio-style){
+    text-decoration: wavy underline #d97706 1.5px;
+    background-color: rgba(217, 119, 6, 0.08);
+}
+
+::highlight(studio-mood){
+    text-decoration: wavy underline #4f56e5 1.5px;
+    background-color: rgba(79, 70, 229, 0.08);
+}
+
 @media (prefers-color-scheme: dark) {
     :root {
         --background: #141d23; /* FIXED: Corrected dark mode logic to be dark */

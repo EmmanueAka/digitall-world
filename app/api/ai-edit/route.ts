@@ -19,6 +19,8 @@ export interface AISuggestionPayload {
 
 export interface ChapterEditorialInsights {
 	dominantMood: string;
+	authorIntent: string;
+	recommendedApproach: string;
 	moodToneTags: string[];
 	pacingScore: number;
 	hookScore: number;
@@ -135,8 +137,24 @@ function analyzeChapterMoodAndPacing(text: string): ChapterEditorialInsights {
 			"Open the chapter closer to an immediate conflict, sensory detail, or provocative question to hook readers in the first 3 lines.";
 	}
 
+	let authorIntent = "Developing narrative flow and character perspective";
+	let recommendedApproach = "Anchor abstract thoughts in concrete sensory details and vary sentence length to guide reader emotion";
+
+	if (dominantMood === "Supenseful & Tense"){
+		authorIntent = "Building tension and keeping the reader guessing";
+		recommendedApproach = "Use shorter, clipped sentences as danger approaches and withhold full answers until the end of the scene.";
+	}else if (dominantMood === "melancholic & Reflective"){
+		authorIntent = "Evoking empathy and emotional resonance";
+		recommendedApproach = "Show grief or nostalgia through small physical objects and quiet gestures rather than stating the emotion directly.";
+	}else if (dominantMood === "Analytical & Authoritative"){
+		authorIntent = "Teaching a framework and establishing credibility";
+		recommendedApproach = "Lead with a bold claim, back it with a concrete real-world example, and close the section with an actionable takaway."
+	}
+
 	return {
 		dominantMood,
+		authorIntent,
+		recommendedApproach,
 		moodToneTags: detectedTags.length > 0 ? detectedTags.slice(0, 3) : ["Narrative"],
 		pacingScore,
 		hookScore,
@@ -387,8 +405,16 @@ Perform a deep editorial review of the manuscript excerpt below covering:
 ${learnedPatterns}
 CRITICAL RULES:
 - Return ONLY a valid JSON object with:
-  1. "insights": { "dominantMood": string, "moodToneTags": string[], "pacingScore": number (0-100), "hookScore": number (0-100), "engagementTip": string (1 concise sentence to make this chapter more captivating) }
-  2. "suggestions": array (up to 15 items)
+    1. "insights": {
+       "dominantMood": string (2-4 words capturing emotional tone),
+       "authorIntent": string (1 concise phrase describing what the author is trying to accomplish in this passage),
+       "recommendedApproach": string (1-2 sentences of master book-editor craft advice on how to execute that intent more powerfully),
+       "moodToneTags": string[],
+       "pacingScore": number (0-100),
+       "hookScore": number (0-100),
+       "engagementTip": string
+     }
+  2.  "suggestions": array (up to 15 items fixing ALL spelling typos, grammar errors, weak phrasing, and flat tone)
 - "original" MUST be an exact verbatim substring from the manuscript.
 - "replacement" MUST be clean, ready-to-insert prose with NO brackets [...], NO angle brackets <...>, and NO meta-instructions.
 - Each suggestion item must have: "id", "category", "page" (1 page ≈ 250 words), "original", "replacement", "reason".

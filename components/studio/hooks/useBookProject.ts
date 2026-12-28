@@ -66,6 +66,8 @@ interface SavedBookProject {
 
 export interface ChapterEditorialInsights {
 	dominantMood: string;
+	authorIntent: string;
+	recommendedApproach: string;
 	moodToneTags: string[];
 	pacingScore: number;
 	hookScore: number;
@@ -81,7 +83,7 @@ export function useBookProject(projectId: string) {
 
 	const [editorialInsights, setEditorialInsights] = useState<ChapterEditorialInsights | null>(null);
 
-
+	const lastAutoScannedTextRef = useRef<string>("")
 
 	const [bookTitle, setBookTitle] = useState(
 		projectId === "quantum-horizon" ? "The Quantum Horizon" : "Untitled Manuscript"
@@ -162,7 +164,6 @@ export function useBookProject(projectId: string) {
 	}, [chapters]);
 
 	const estimatedPages = Math.max(1, Math.ceil(totalWordCount / 250));
-
 
 	const triggerSave = (status: "Saving..." | "AI Scanning..." = "Saving...") => {
 		if (status === "AI Scanning...") {
@@ -363,8 +364,6 @@ export function useBookProject(projectId: string) {
 		});
 		setWorkspaceMode("edit");
 	};
-
-
 
 
 	useEffect(() => {
@@ -889,7 +888,44 @@ export function useBookProject(projectId: string) {
 		}
 	};
 
+	useEffect(() => {
+		if (!isHydrated || !activeChapter?.content || isScanningAI) return
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(`<div>${activeChapter.content}</div>`, "text/html")
+		const plainText = (doc.body.textContent || "").replace(/\s+/g, "").trim();
 
+		const wordCount = plainText.split(/\s+/).filter(Boolean).length
+		if(wordCount < 12 || plainText === lastAutoScannedTextRef.current) return;
+
+		const idleTimer = setTimeout(async () => {
+			try {
+				lastAutoScannedTextRef.current = plainText;
+				const res = await fetch("/api/ai-edit", {
+					method: "POST",
+					headers: { "Content-Type": "application/json"},
+					body: JSON.stringify({ text: plainText, mode: "live-companion" })
+				});
+
+				if (!res.ok) return;
+				const data = await res.json();
+
+				if(data.insights){
+					setEditorialInsights(data.insights);
+				}
+				if(Array.isArray(data.suggestions)){
+					setSuggestions(data.suggestions);
+				}
+				if (typeof  data.originalityScore === "number"){
+					setOriginalityScore(data.originalityScore);
+				}
+			}catch{
+
+			}
+
+		}, 4000)
+
+		return () => clearTimeout(idleTimer)
+	}, [isHydrated, activeChapter?.id, activeChapter?.content, isScanningAI]);
 
 	const handleDownloadFile = async (format: "PDF" | "EPUB" | "DOCX" | "TXT") => {
 		setSaveStatus("Saving...");

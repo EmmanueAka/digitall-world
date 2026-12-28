@@ -192,6 +192,18 @@ export default function AIEditPanel({
 						</div>
 					</div>
 
+					{editorialInsights.authorIntent && (
+						<p className="text-[11px] text-slate-700 leading-snug border-t border-slate-100 pt-1.5">
+							<strong className="text-slate-900">Detected Intent:</strong> {editorialInsights.authorIntent}
+						</p>
+					)}
+
+					{editorialInsights.recommendedApproach && (
+						<p className="text-[11px] text-slate-600 leading-snug">
+							<strong className="text-indigo-700">Editorial Approach:</strong> {editorialInsights.recommendedApproach}
+						</p>
+					)}
+
 					{editorialInsights.engagementTip && (
 						<p className="text-[11px] text-slate-600 leading-snug border-t border-slate-100 pt-1.5">
 							<strong className="text-[#0a3d62]">Captivate Tip:</strong> {editorialInsights.engagementTip}
