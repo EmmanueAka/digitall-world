@@ -12,12 +12,13 @@ import {
     CheckCircle2,
     Loader2,
     FolderOpen,
-    Trash,
+    Trash, Home,
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import AuthModal from "@/components/studio/AuthModal";
 import type { User } from "@supabase/supabase-js";
 import {deleteProjectEverywhere} from "@/utils/projectStorage";
+import Link from "next/link";
 
 interface SavedProjectRow {
     id: string;
@@ -119,6 +120,11 @@ export default function EditorHubPage() {
             {/* Top Studio Hub Header */}
             <header className="bg-[#0a3d62] text-white px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
+                        <Link href='/'>
+                            <span className=' bg-secondary/80 p-1.5 flex items-center rounded-full transition-transform duration-400 hover:scale-105 active:scale-100  hover:secondary/50 '>
+                                <Home className='w-5 h-5 text-amber-400'/>
+                            </span>
+                        </Link>
                     <BookOpen className="w-5 h-5 text-amber-400" />
                     <span className="font-bold tracking-wide text-sm sm:text-base">
 						Signs DigitAll Publishing Studio

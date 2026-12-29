@@ -145,6 +145,8 @@ export function useBookProject(projectId: string) {
 
 	// Track whether localStorage restoration has committed to state
 	const [isHydrated, setIsHydrated] = useState(false);
+	const [isUploadingFile, setIsUploadingFile] = useState(false)
+	const [loadingMessage, setLoadingMessage] = useState("Opening project...")
 	const skipNextSaveRef = useRef(true);
 	const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const latestPayloadRef = useRef<Record<string, unknown>>({});
@@ -566,6 +568,8 @@ export function useBookProject(projectId: string) {
 
 		setFileName(file.name);
 		setSaveStatus("Saving...");
+		setIsUploadingFile(true);
+		setLoadingMessage(`Importing "${file.name}" & extracting figures...`)
 
 		try {
 			const extractedText = await parseManuscriptFile(file);
@@ -588,6 +592,7 @@ export function useBookProject(projectId: string) {
 			alert("Could not read this file. Please ensure it is a valid .docx, .pdf, .epub, .md, or .txt file.");
 		} finally {
 			setSaveStatus("Saved");
+			setIsUploadingFile(false)
 			e.target.value = "";
 		}
 	};
@@ -985,7 +990,11 @@ export function useBookProject(projectId: string) {
 		setPageLayout((prev) => ({...prev, ...updates}));
 	}
 
+	const isLoadingProject = !isHydrated || isUploadingFile
+
 	return {
+		isLoadingProject,
+		loadingMessage,
 		currentUser,
 		allowAiLearning,
 		setAllowAiLearning,

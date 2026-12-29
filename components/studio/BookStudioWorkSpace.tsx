@@ -9,7 +9,7 @@ import CoverDesigner from "./CoverDesign";
 import ReaderPreview from "./StudioReaderPreview";
 import StudioInspector from "./StudioInspector";
 import PublishModal from "./PublishModal";
-import { PanelRightOpen, Cloud } from 'lucide-react';
+import { PanelRightOpen, Loader2 } from 'lucide-react';
 import AuthModal from "@/components/studio/AuthModal";
 import {buildFrontMatterSectionHtml, detectAndBeautifyFrontMatter} from "@/utils/frontMatterStyle";
 
@@ -54,6 +54,29 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 				onChange={studio.handleFileUpload}
 				className="hidden"
 			/>
+
+
+			{studio.isLoadingProject && (
+				<div role="status"
+					 aria-live="polite"
+					 className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+				>
+					<div className='bg-white border-slate-200 rounded-xl shadow-2xl px-6 py-5 max-w-sm w-full flex flex-col items-center text-center gap-3'>
+						<div className='w-11 h-11 rounded-full bg-[#f4fafe] border border-sky-200 flex items-center justify-center'>
+							<Loader2 className='w-6 h-6 text-[#0a3d62] animate-spin' />
+						</div>
+						<div className='flex flex-col gap-1'>
+							<p className='flex flex-col gap-2'>
+								Preparing Your Studio
+							</p>
+							<p className='text-xs text-slate-500'>
+								{studio.loadingMessage}
+							</p>
+						</div>
+					</div>
+
+				</div>
+			)}
 
 			{/* Top Header */}
 			<StudioHeader

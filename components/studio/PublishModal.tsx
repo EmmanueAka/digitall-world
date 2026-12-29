@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Globe, FileDown, Download, CheckCircle2 } from "lucide-react";
+import { X, Globe, FileDown, Download, CheckCircle2,Loader2 } from "lucide-react";
 import { TrimSize } from "./types";
 
 interface PublishModalProps {
@@ -40,23 +40,46 @@ export default function PublishModal({
 										 isAuthenticated,
                                      }: PublishModalProps) {
 	const [publishTab, setPublishTab] = useState<"store" | "download">("store");
+	const [exportingFormat, setExportingFormat] = useState<"PDF" | "EPUB" | "DOCX" | "TXT" | null>(null);
+	const [isPublishing, setIsPublishing] = useState(false);
 
 	if (!isOpen) return null;
 
-	const handleProtectedDownload = (formate: "PDF" | "EPUB" | "DOCX" | "TXT") => {
-		if(!isAuthenticated){
-			onRequireAuth(() => onDownloadFile(formate));
+	const runExport = async (format: "PDF" | "EPUB" | "DOCX" | "TXT") => {
+		if (exportingFormat) return;
+		setExportingFormat(format);
+		try {
+			await onDownloadFile(format);
+		} finally {
+			setExportingFormat(null);
+		}
+	};
+
+	const handleProtectedDownload = (format: "PDF" | "EPUB" | "DOCX" | "TXT") => {
+		if (!isAuthenticated) {
+			onRequireAuth(() => runExport(format));
 			return;
 		}
-		onDownloadFile(formate);
-	}
+		void runExport(format);
+	};
+
+	const runPublish = async () => {
+		if (isPublishing) return;
+		setIsPublishing(true);
+		try {
+			await onConfirmPublish();
+		} finally {
+			setIsPublishing(false);
+		}
+	};
+
 
 	const handleProtectedPublish = () => {
 		if(!isAuthenticated){
-			onRequireAuth(() => onConfirmPublish());
+			onRequireAuth(() => runPublish());
 			return
 		}
-		onConfirmPublish();
+		void runPublish();
 	}
 
 	const numericPrice = parseFloat(retailPrice || "0");
@@ -158,14 +181,24 @@ export default function PublishModal({
 
 						<button
 							type="button"
+							disabled={isPublishing}
 							onClick={handleProtectedPublish}
-							className="w-full bg-[#0a3d62] hover:bg-[#0c4671] text-white font-medium py-2.5 rounded-lg text-sm transition mt-1 shadow-xs"
+							className="w-full bg-[#0a3d62] hover:bg-[#0c4671] disabled:opacity-70 text-white font-medium py-2.5 rounded-lg text-sm transition mt-1 shadow-xs flex items-center justify-center gap-2"
 						>
-							{isPublishedToStore ? "Update Bookstore Listing" : "Publish to Signs DigitAll Store"}
+							{isPublishing && <Loader2 className="w-4 h-4 animate-spin" />}
+							<span>
+								{isPublishing
+									? "Publishing to Bookstore..."
+									: isPublishedToStore
+										? "Update Bookstore Listing"
+										: "Publish to Signs DigitAll Store"}
+							</span>
 						</button>
+
 					</div>
 				)}
 
+				{/* Tab 2: Download Print & Digital Files */}
 				{/* Tab 2: Download Print & Digital Files */}
 				{publishTab === "download" && (
 					<div className="p-6 flex flex-col gap-3">
@@ -174,15 +207,29 @@ export default function PublishModal({
 								<strong>Free Author Account Required:</strong> Selecting any export format below will prompt you to create a free login so your project is safely saved before downloading.
 							</div>
 						)}
+
+						{exportingFormat && (
+							<div
+								role="status"
+								aria-live="polite"
+								className="bg-[#f4fafe] border border-sky-200 rounded-lg p-3 flex items-center gap-2.5 text-xs text-[#0a3d62]"
+							>
+								<Loader2 className="w-4 h-4 animate-spin shrink-0 text-[#0a3d62]" />
+								<span>
+									Generating <strong>{exportingFormat}</strong> export package, please wait...
+								</span>
+							</div>
+						)}
+
 						<p className="text-xs text-slate-600 mb-1">
 							Export your formatted interior manuscript and wraparound cover files for external printing or personal distribution.
 						</p>
 
-
 						<button
 							type="button"
+							disabled={Boolean(exportingFormat)}
 							onClick={() => handleProtectedDownload("PDF")}
-							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group cursor-pointer"
+							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 disabled:opacity-50 rounded-lg text-left transition group cursor-pointer"
 						>
 							<div>
 								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">
@@ -192,14 +239,18 @@ export default function PublishModal({
 									Front &amp; back covers as JPG images + exact {trimSize} formatted interior PDF
 								</p>
 							</div>
-							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							{exportingFormat === "PDF" ? (
+								<Loader2 className="w-4 h-4 text-[#0a3d62] animate-spin shrink-0" />
+							) : (
+								<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							)}
 						</button>
-
 
 						<button
 							type="button"
+							disabled={Boolean(exportingFormat)}
 							onClick={() => handleProtectedDownload("EPUB")}
-							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
+							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 disabled:opacity-50 rounded-lg text-left transition group"
 						>
 							<div>
 								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">
@@ -209,13 +260,18 @@ export default function PublishModal({
 									Compatible with Kindle, Apple Books, and Kobo
 								</p>
 							</div>
-							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							{exportingFormat === "EPUB" ? (
+								<Loader2 className="w-4 h-4 text-[#0a3d62] animate-spin shrink-0" />
+							) : (
+								<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							)}
 						</button>
 
 						<button
 							type="button"
+							disabled={Boolean(exportingFormat)}
 							onClick={() => handleProtectedDownload("DOCX")}
-							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
+							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 disabled:opacity-50 rounded-lg text-left transition group"
 						>
 							<div>
 								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">
@@ -225,19 +281,30 @@ export default function PublishModal({
 									Editable Word document with headings and page breaks
 								</p>
 							</div>
-							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							{exportingFormat === "DOCX" ? (
+								<Loader2 className="w-4 h-4 text-[#0a3d62] animate-spin shrink-0" />
+							) : (
+								<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							)}
 						</button>
 
 						<button
 							type="button"
+							disabled={Boolean(exportingFormat)}
 							onClick={() => handleProtectedDownload("TXT")}
-							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 rounded-lg text-left transition group"
+							className="flex items-center justify-between p-3.5 border border-slate-200 hover:border-[#0a3d62] hover:bg-[#f4fafe]/40 disabled:opacity-50 rounded-lg text-left transition group"
 						>
 							<div>
-								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">Plain Text Manuscript (.TXT)</p>
+								<p className="text-sm font-semibold text-slate-900 group-hover:text-[#0a3d62]">
+									Plain Text Manuscript (.TXT)
+								</p>
 								<p className="text-xs text-slate-500">Clean universal text backup</p>
 							</div>
-							<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							{exportingFormat === "TXT" ? (
+								<Loader2 className="w-4 h-4 text-[#0a3d62] animate-spin shrink-0" />
+							) : (
+								<Download className="w-4 h-4 text-[#0a3d62] shrink-0" />
+							)}
 						</button>
 					</div>
 				)}

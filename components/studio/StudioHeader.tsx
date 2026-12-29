@@ -62,13 +62,13 @@ export default function StudioHeader({
 			<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
 				{/* Left: Back & Editable Project Title */}
 				<div className="flex items-center gap-2 sm:gap-3 min-w-0">
-					<Link
-						href="/"
+					<button
+						onClick={() => handleBack()}
 						className="inline-flex bg-secondary items-center gap-1.5 text-white hover:text-[#0a3d62] transition px-2.5 py-1.5 rounded-md hover:bg-slate-100 shrink-0"
 					>
 						<ArrowLeft className="w-4 h-4" />
 						<span className="text-sm font-medium">Projects</span>
-					</Link>
+					</button>
 					<span className="h-5 w-px bg-slate-200 shrink-0" />
 					<div className="flex items-center gap-2.5 min-w-0">
 						<BookOpen className="w-5 h-5 text-[#0a3d62] shrink-0" />

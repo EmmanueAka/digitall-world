@@ -4,6 +4,7 @@
 import React, { useState } from "react";
 import { X, Cloud, Sparkles, Loader2, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
+import {motion, AnimatePresence, type Variants} from "framer-motion";
 
 interface AuthModalProps {
     isOpen: boolean;
@@ -14,6 +15,28 @@ interface AuthModalProps {
     onAllowAiLearningChange: (val: boolean) => void;
     onAuthSuccess: () => Promise<void> | void;
 }
+
+const backdropVariant = {
+    hidden: { opacity: 0 },
+    visible: { opacity: 1, transition: { duration: 0.2} },
+    exit: { opacity: 0, transition: { duration: 0.15}},
+};
+
+const modalVariants: Variants = {
+    hidden: { opacity: 0, scale: 0.95, y: 12 },
+    visible: {
+        opacity: 1,
+        scale: 1,
+        y: 0,
+        transition: { type: "spring", stiffness: 400, damping: 30 },
+    },
+    exit: {
+        opacity: 0,
+        scale: 0.95,
+        y: 8,
+        transition: { duration: 0.15, ease: "easeIn" },
+    },
+};
 
 export default function AuthModal({
                                       isOpen,
@@ -95,12 +118,22 @@ export default function AuthModal({
     };
 
     return (
-        <div
-            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-2xs flex items-center justify-center p-4"
+        <AnimatePresence>
+            {isOpen && (
+        <motion.div
+            variants={backdropVariant}
+            initial="hidden"
+            animate="visible"
+            onClick={onClose}
+            exit="exit"
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-2xs flex items-center justify-center p-4 transition-all duration-300 "
             role="dialog"
             aria-modal="true"
         >
-            <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <motion.div
+                variants={modalVariants}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
                 {/* Header */}
                 <div className="px-6 py-4 bg-[#0a3d62] text-white flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -244,7 +277,9 @@ export default function AuthModal({
                         Continue with Google
                     </button>
                 </div>
-            </div>
-        </div>
+            </motion.div>
+        </motion.div>
+            )}
+        </AnimatePresence>
     );
 }

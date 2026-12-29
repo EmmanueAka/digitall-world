@@ -106,13 +106,20 @@ export default function ReaderPreview({
 
 	const frontBgImage =
 		coverDesign?.customFrontBgUrl ||
-		(coverBackground !== "none" ? activeBgPreset.frontImageUrl : "") ||
-		(!hideTemplateArt ? activeTemplate.frontBgImageUrl : "");
+		(!hideTemplateArt && activeTemplate.frontBgImageUrl
+			? activeTemplate.frontBgImageUrl
+			: coverBackground !== "none"
+				? activeBgPreset.frontImageUrl
+				: "");
 
 	const backBgImage =
 		coverDesign?.customBackBgUrl ||
-		(coverBackground !== "none" ? activeBgPreset.backImageUrl : "") ||
-		(!hideTemplateArt ? activeTemplate.backBgImageUrl : "");
+		(!hideTemplateArt && activeTemplate.backBgImageUrl
+			? activeTemplate.backBgImageUrl
+			: coverBackground !== "none"
+				? activeBgPreset.backImageUrl
+				: "");
+
 
 	const spinePx = Math.max(24, Math.round(parseFloat(spineWidth || "0.55") * 50));
 
@@ -140,14 +147,22 @@ export default function ReaderPreview({
 	const textShadowBlur = zones.frontTextShadowBlur ?? 6;
 	const textShadowX = zones.frontTextShadowOffsetX ?? 0;
 	const textShadowY = zones.frontTextShadowOffsetY ?? 3;
-	const textShadow =
-		textShadowPreset === "soft"
-			? `${textShadowX}px ${textShadowY}px ${textShadowBlur}px ${textShadowColor}`
-			: textShadowPreset === "hard"
-				? `${textShadowX}px ${textShadowY}px 0 ${textShadowColor}`
-				: textShadowPreset === "glow"
-					? `0 0 ${textShadowBlur}px ${textShadowColor}`
-					: "none";
+	const textShadow = (() => {
+		switch (textShadowPreset) {
+			case "soft":
+				return `${textShadowX}px ${textShadowY}px ${textShadowBlur}px ${textShadowColor}`;
+			case "hard":
+				return `${textShadowX}px ${textShadowY}px 0 ${textShadowColor}`;
+			case "outline": {
+				const w = Math.max(1, textShadowBlur / 3);
+				return `-${w}px -${w}px 0 ${textShadowColor}, ${w}px -${w}px 0 ${textShadowColor}, -${w}px ${w}px 0 ${textShadowColor}, ${w}px ${w}px 0 ${textShadowColor}`;
+			}
+			case "glow":
+				return `0 0 ${textShadowBlur}px ${textShadowColor}`;
+			default:
+				return "none";
+		}
+	})();
 
 	const pageGeo = getPageGeometry(trimSize);
 	const isCreamPaper = paperStock === "60# Cream";
@@ -399,29 +414,16 @@ export default function ReaderPreview({
 											</div>
 											<div className="bg-white text-slate-900 rounded-xs px-2 py-1 shadow-md flex flex-col items-center border border-slate-300">
 												<div className="flex items-center justify-between w-full text-[7.5px] font-bold tracking-tight mb-0.5">
-													<span>ISBN {coverDesign?.isbnCode || "978-1-958412-04-6"}</span>
-													<span className="text-[#0a3d62] ml-1.5">${retailPrice}</span>
-												</div>
-												<div className="flex items-stretch h-5 gap-[1.5px]">
-													{[2, 1, 3, 1, 2, 1, 1, 3, 2, 1, 2, 3, 1, 1, 2, 1, 3, 1, 2, 1, 2, 3].map(
-														(w, idx) => (
-															<span
-																key={idx}
-																style={{ width: `${w}px` }}
-																className="bg-slate-950 inline-block"
-															/>
-														)
-													)}
-												</div>
-												<span className="text-[6.5px] font-mono tracking-widest mt-0.5">
-													9 781958 412046 52499
+													<span className="text-[6.5px] font-mono tracking-widest mt-0.5">
+													{(coverDesign?.isbnCode || "978-1-958412-04-6")
+														.replace(/[^0-9]/g, "")
+														.slice(0, 13) || "9781958412046"}
 												</span>
+												</div>
 											</div>
 										</div>
 									</div>
 								</div>
-
-								{/* SPINE (Exact mirror of CoverDesign.tsx) */}
 								<div
 									style={{
 										width: `${spinePx}px`,
@@ -430,17 +432,29 @@ export default function ReaderPreview({
 												? "#0f172a"
 												: spineDesign === "minimal-foil"
 													? "#ffffff"
-													: activePreset.spineBg,
+													: spineDesign === "split-band"
+														? `linear-gradient(180deg, ${activePreset.spineBg} 0%, ${activePreset.spineBg} 74%, ${activePreset.accentHex} 74%, ${activePreset.accentHex} 100%)`
+														: activePreset.spineBg,
 										color:
 											spineDesign === "contrast-black"
 												? "#fbbf24"
 												: spineDesign === "minimal-foil"
 													? "#0f172a"
 													: activePreset.spineText,
+										borderTop: spineDesign === "gold-ruled" ? "4px solid #f59e0b" : undefined,
+										borderBottom: spineDesign === "gold-ruled" ? "4px solid #f59e0b" : undefined,
 									}}
 									className="flex flex-col items-center justify-between py-6 px-1 relative shrink-0 border-x border-white/15"
 								>
-									<span className="text-[8px] font-bold">★</span>
+									<span className="text-[8px] font-bold">
+										{spineDesign === "gold-ruled"
+											? "❖"
+											: spineDesign === "split-band"
+												? "✦"
+												: spineDesign === "minimal-foil"
+													? "•"
+													: "★"}
+									</span>
 									<div
 										style={{ writingMode: "vertical-rl" }}
 										className="rotate-180 text-[10px] font-extrabold tracking-[0.18em] uppercase truncate max-h-[340px]"
@@ -694,11 +708,21 @@ export default function ReaderPreview({
 									{/* Running Footer & Page Number */}
 									<div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 pt-2.5 mt-4 shrink-0">
 										{pageLayout?.pageNumberPosition === "footer-left" && showPageNum && (
-											<span className="font-serif font-semibold text-slate-600 tabular-nums">
+											<span
+												style={{
+													fontFamily: pageLayout?.pageNumberFontFamily,
+													fontSize: pageLayout?.pageNumberFontSize,
+												}}
+												className="font-serif font-semibold text-slate-600 tabular-nums"
+											>
 												{formattedNum}
 											</span>
 										)}
 										<span
+											style={{
+												fontFamily: pageLayout?.footerFontFamily,
+												fontSize: pageLayout?.footerFontSize,
+											}}
 											className={
 												pageLayout?.pageNumberPosition === "footer-center" ||
 												!pageLayout?.pageNumberPosition
@@ -711,16 +735,29 @@ export default function ReaderPreview({
 										{(pageLayout?.pageNumberPosition === "footer-center" ||
 												!pageLayout?.pageNumberPosition) &&
 											showPageNum && (
-												<span className="font-serif font-semibold text-slate-600 mx-auto tabular-nums">
+												<span
+													style={{
+														fontFamily: pageLayout?.pageNumberFontFamily,
+														fontSize: pageLayout?.pageNumberFontSize,
+													}}
+													className="font-serif font-semibold text-slate-600 mx-auto tabular-nums"
+												>
 													{formattedNum}
 												</span>
 											)}
 										{pageLayout?.pageNumberPosition === "footer-right" && showPageNum && (
-											<span className="font-serif font-semibold text-slate-600 tabular-nums">
+											<span
+												style={{
+													fontFamily: pageLayout?.pageNumberFontFamily,
+													fontSize: pageLayout?.pageNumberFontSize,
+												}}
+												className="font-serif font-semibold text-slate-600 tabular-nums"
+											>
 												{formattedNum}
 											</span>
 										)}
 									</div>
+
 								</article>
 							);
 						})}
