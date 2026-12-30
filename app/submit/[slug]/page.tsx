@@ -79,18 +79,25 @@ export default function SubmissionPortalPage() {
                 .eq("submission_slug", params.slug)
                 .maybeSingle();
 
+            let collab: {
+                id: string;
+                display_name: string;
+                invited_email: string;
+                institution: string | null
+            } | null = null;
             if (!error && data) {
                 setProject(data as ProjectPipelineInfo);
 
                 if (inviteToken) {
-                    const { data: collab } = await supabase
+                    const { data: collabRow } = await supabase
                         .from("project_collaborators")
                         .select("id, display_name, invited_email, institution")
                         .eq("project_id", data.id)
                         .eq("invite_token", inviteToken)
                         .maybeSingle();
 
-                    if (collab) {
+                    if (collabRow) {
+                        collab = collabRow
                         setCollaboratorId(collab.id);
                         setContributorName(collab.display_name || "");
                         setContributorEmail(collab.invited_email || "");

@@ -69,7 +69,7 @@ export default function SubmissionsPanel({
     const [previewSubmission, setPreviewSubmission] = useState<StashedSubmission | null>(null)
 
     const [revisionTarget, setRevisionTarget] = useState<StashedSubmission | null>(null)
-    const [editorFeedBack, setEditorFeedBack] = useState("");
+    const [editorFeedback, setEditorFeedback] = useState("");
     const [isSendingRevision, setIsSendingRevision] = useState(false)
     const [copiedRevisionId, setCopiedRevisionId] = useState<string | null>(null)
 

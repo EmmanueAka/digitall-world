@@ -1,5 +1,6 @@
 import {HeadingStyleKey} from "@/components/studio/types";
 import {ParagraphStylePreset} from "@/utils/paragraphStyles";
+import {applyParagraphPresetToAllBody, ParagraphStyleKey} from "@/utils/paragraphStyles";
 
 
 export interface SubmissionMetadata {
@@ -23,7 +24,7 @@ export function buildAlignedSubmission(
         paragraphPreset?: ParagraphStylePreset;
         issueLabel?: string;
     }
-): sting {
+): string {
     const safeTitle = meta.sectionTitle.trim() || "Untitled Contribution";
     const safeAuthor = meta.contributorName.trim() || "Contributor";
     const safeInstitution = (meta.institution || "").trim();
