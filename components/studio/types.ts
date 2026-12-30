@@ -1,5 +1,5 @@
 export type WorkspaceMode = "edit" | "cover" | "preview";
-export type InspectorTab = "ai-edit" | "typography" | "cover-studio";
+export type InspectorTab = "ai-edit" | "typography" | "cover-studio" | "submissions";
 export type PaperStock = "60# Cream" | "50# White";
 export type TrimSize =
 	| '4.25" × 6.87"' // Pocket Mass Market Paperback

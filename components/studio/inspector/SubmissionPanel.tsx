@@ -169,7 +169,7 @@ export default function SubmissionsPanel({
 
     const handleRequestChanges = async (e: React.FormEvent) => {
         e.preventDefault();
-        if(!revisionTarget || !editorFeedBack.trim()) return;
+        if(!revisionTarget || !editorFeedback.trim()) return;
 
         setIsSendingRevision(true);
 
@@ -179,7 +179,7 @@ export default function SubmissionsPanel({
                 .from("manuscript_submissions")
                 .update({
                     status: "changes_requested",
-                    editor_notes: editorFeedBack.trim(),
+                    editor_notes: editorFeedback.trim(),
                     updated_at: new Date().toISOString(),
                 })
                 .eq("id", revisionTarget.id);
@@ -189,13 +189,13 @@ export default function SubmissionsPanel({
                     ? {
                             ...item,
                             status: "changes_requested",
-                            editor_notes: editorFeedBack
+                            editor_notes: editorFeedback
                         }: item
                     )
 
                 );
                 setRevisionTarget(null);
-                setEditorFeedBack("");
+                setEditorFeedback("");
             }
         }finally {
             setIsSendingRevision(false)
