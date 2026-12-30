@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { parseManuscriptFile } from "@/utils/documentParser";
-import { buildAlignedSubmission } from "@/utils/submissionPipeline";
+import { buildAlignedSubmissionHtml } from "@/utils/submissionPipeline";
 import { HeadingStyleKey } from "@/components/studio/types";
 
 interface ProjectPipelineInfo {

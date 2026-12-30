@@ -696,4 +696,3 @@ export interface CoverOverlayImage {
 	bgTolerance: number;
 	targetSide: "front" | "back"
 }
-export type InspectorTab = "ai-edit" | "typography" | "cover-studio" | "submissions";
