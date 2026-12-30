@@ -19,6 +19,7 @@ import AuthModal from "@/components/studio/AuthModal";
 import type { User } from "@supabase/supabase-js";
 import {deleteProjectEverywhere} from "@/utils/projectStorage";
 import Link from "next/link";
+import PipelineIntroBanner from "@/components/studio/PipelineIntroBanner";
 
 interface SavedProjectRow {
     id: string;
@@ -52,7 +53,9 @@ export default function EditorHubPage() {
         const supabase = createClient();
         const { data, error } = await supabase
             .from("book_projects")
-            .select("id, book_title, subtitle, author_name, is_published, export_zip_url, updated_at")
+            .select(
+                "id, book_title, subtitle, author_name, is_published, export_zip_url, source_file_url, export_epub_url, updated_at"
+            )
             .eq("user_id", activeUser.id)
             .order("updated_at", { ascending: false });
 
@@ -61,7 +64,6 @@ export default function EditorHubPage() {
         }
         setIsLoading(false);
     };
-
 
     const handleDeleteProject = async (proj: SavedProjectRow) => {
         const confirmed = window.confirm(
@@ -114,6 +116,27 @@ export default function EditorHubPage() {
         setUser(null);
         setProjects([]);
     };
+
+    const handleStartCoAuthoredBook = async () => {
+        const newId = `book-${Date.now()}`;
+        if (user) {
+            const supabase = createClient();
+            await supabase.from("book_projects").upsert(
+                {
+                    id: newId,
+                    user_id: user.id,
+                    book_title: "Untitled Co-Authored Book",
+                    pipeline_enabled: true,
+                    pipeline_mode: "co-author",
+                    submission_slug: `coauthor-${newId.slice(-6)}`,
+                    updated_at: new Date().toISOString(),
+                },
+                { onConflict: "id" }
+            );
+        }
+        router.push(`/editor/${newId}?tab=submissions`);
+    };
+
 
     return (
         <main className="min-h-screen bg-slate-50 text-slate-900">
@@ -330,6 +353,13 @@ export default function EditorHubPage() {
                     await fetchUserProjects(activeUser);
                 }}
             />
+            <PipelineIntroBanner onStartCoAuthoredBook={() => {
+                if(!user) {
+                    setIsAuthOpen(true);
+                    return;
+                }
+                void handleStartCoAuthoredBook()
+            }} />
         </main>
     );
 }

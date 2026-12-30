@@ -318,6 +318,21 @@ export function useBookProject(projectId: string) {
 			if (isChapterHeading) passedFrontMatter = true;
 			if (!passedFrontMatter) continue;
 
+			if (isChapterHeading){
+				if (wordsOnPage > 0){
+					currentPage += 1;
+					wordsOnPage = 0
+				}
+				const contributorName = el.getAttribute("data-contributor")?.trim();
+				const tocLabel = contributorName
+					? `${text} <span style="font-weight:400;font-style:italic;color:#475569;">— ${contributorName}</span>`
+					: text;
+
+				tocRows.push(
+					`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${tocLabel}</span><span style="shrink:0;">${currentPage}</span></div>`
+				);
+			}
+
 			const isSubHeading =
 				!isChapterHeading &&
 				(tag === "H2" || tag === "H3") &&

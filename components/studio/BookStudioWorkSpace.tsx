@@ -305,6 +305,8 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 					} min-h-0 overflow-y-auto overscroll-contain border-l border-slate-200 bg-white pb-6`}
 				>
 					<StudioInspector
+						projectId={projectId}
+						onUpdateChapter={studio.handleUpdateChapter}
 						activeTab={studio.inspectorTab}
 						editorialInsights={studio.editorialInsights}
 						onSelectTab={(tab) => {

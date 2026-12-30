@@ -20,6 +20,7 @@ import AIEditPanel from "./inspector/AIEditPanel";
 import TypographyPanel from "./inspector/TypographyPanel";
 import CoverStudioPanel from "./inspector/CoverStudioPanel";
 import {ChapterEditorialInsights} from "@/components/studio/hooks/useBookProject";
+import SubmissionsPanel from "@/components/studio/inspector/SubmissionPanel";
 
 interface StudioInspectorProps {
 	activeTab: InspectorTab;
@@ -71,6 +72,10 @@ interface StudioInspectorProps {
 	onInsertBlock?: (
 		blockType: "chapter" | "act-scene" | "article-lead" | "ornament-divider" | "pull-quote"
 	) => void;
+
+	projectId: string;
+	onUpdateChapter: (id: string, updates: Partial<Chapter>) => void;
+
 }
 
 export default function StudioInspector({
@@ -109,6 +114,8 @@ export default function StudioInspector({
 											onInsertBlock,
 											spineDesign,
 											onCoverBackgroundChange,
+											projectId,
+											onUpdateChapter,
 											onSpineDesignChange,
 											coverBackground,
 											coverDesign,
@@ -119,8 +126,9 @@ export default function StudioInspector({
 	return (
 		<aside className="bg-white border-l border-slate-200 flex flex-col">
 			{/* Sticky Inspector Tab Switcher */}
-			<div className="sticky top-0 z-10 grid grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-semibold">
-				<button
+			{/* Sticky Inspector Tab Switcher */}
+			<div className="sticky top-0 z-10 grid grid-cols-4 border-b border-slate-200 bg-slate-50 text-xs font-semibold">
+			<button
 					type="button"
 					onClick={() => onSelectTab("ai-edit")}
 					className={`py-3 px-2 text-center border-b-2 transition ${
@@ -153,6 +161,18 @@ export default function StudioInspector({
 				>
 					Cover
 				</button>
+				<button
+					type="button"
+					onClick={() => onSelectTab("submissions")}
+					className={`py-3 px-1.5 text-center border-b-2 transition ${
+						activeTab === "submissions"
+							? "border-[#0a3d62] text-[#0a3d62] bg-white"
+							: "border-transparent text-slate-500 hover:text-slate-800"
+					}`}
+				>
+					Submissions
+				</button>
+
 			</div>
 
 			{/* Active Tab Content */}
@@ -207,6 +227,20 @@ export default function StudioInspector({
 					bookTitle={bookTitle}
 					coverDesign={coverDesign}
 					onUpdateCoverDesign={onUpdateCoverDesign}
+				/>
+			)}
+			{activeTab === "submissions" && (
+				<SubmissionsPanel
+					projectId={projectId}
+					bookTitle={bookTitle}
+					activeChapterContent={chapters[0]?.content || ""}
+					onMergeHtml={(nextMasterHtml) => {
+						const targetChapter = chapters[0];
+						if (targetChapter) {
+							onUpdateChapter(targetChapter.id, { content: nextMasterHtml });
+						}
+					}}
+					onGenerateTOC={onGenerateTOC}
 				/>
 			)}
 		</aside>
