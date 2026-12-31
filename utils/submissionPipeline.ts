@@ -9,6 +9,7 @@ export interface SubmissionMetadata {
     contributorName: string;
     institution?: string;
     abstract?: string;
+    keywords?: string;
     rawHtml: string;
 }
 

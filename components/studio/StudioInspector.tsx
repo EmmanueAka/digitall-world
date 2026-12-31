@@ -235,17 +235,9 @@ export default function StudioInspector({
 				<SubmissionsPanel
 					projectId={projectId}
 					bookTitle={bookTitle}
-					activeChapterContent={chapters[0]?.content || ""}
 					onMergeSubmissionChapter={(sub) => {
 						onMergeSubmissionChapter?.(sub)
 					}}
-					onMergeHtml={(nextMasterHtml) => {
-						const targetChapter = chapters[0];
-						if (targetChapter) {
-							onUpdateChapter(targetChapter.id, { content: nextMasterHtml });
-						}
-					}}
-					onGenerateTOC={onGenerateTOC}
 				/>
 			)}
 		</aside>
