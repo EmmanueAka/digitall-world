@@ -67,6 +67,20 @@ export default function SubmissionPortalPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submittedBranch, setSubmittedBranch] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+    const [keywords, setKeywords] = useState("")
+    const [entryMode, setEntryMode] = useState<"upload" | "write">("upload")
+
+    const onlineEditorRef = React.useRef<HTMLDivElement>(null)
+
+
+    useEffect(() => {
+        if(entryMode === "write" && onlineEditorRef.current){
+            if(onlineEditorRef.current.innerHTML !== rawHtml){
+                onlineEditorRef.current.innerHTML = rawHtml;
+            }
+        }
+    }, [entryMode]);
     useEffect(() => {
         const fetchPortal = async () => {
             const supabase = createClient();
@@ -123,7 +137,7 @@ export default function SubmissionPortalPage() {
                             .select("*")
                             .eq("project_id", data.id)
                             .eq("collaborator_id", collab.id)
-                            .in("status", ["stashed", "changes_requested"])
+                            .neq("status", "rejected")
                             .order("updated_at", { ascending: false })
                             .limit(1)
                             .maybeSingle()
@@ -131,7 +145,7 @@ export default function SubmissionPortalPage() {
 
                 if (targetBranchQuery) {
                     const { data: existingSub } = await targetBranchQuery;
-                    if (existingSub && existingSub.status !== "merged") {
+                    if (existingSub && existingSub.status !== "rejected") {
                         setExistingBranchId(existingSub.id);
                         setExistingBranchName(existingSub.branch_name);
                         setEditorNotes(existingSub.editor_notes || null);
@@ -146,13 +160,12 @@ export default function SubmissionPortalPage() {
                         setUploadedFileName("Previously stashed manuscript (upload new file to replace)");
                     }
                 }
-
             }
             setIsLoading(false);
         };
 
         if (params.slug) void fetchPortal();
-    }, [params.slug, inviteToken]);
+    }, [params.slug, inviteToken, branchIdParam]);
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -221,16 +234,18 @@ export default function SubmissionPortalPage() {
                     submissionType,
                     sectionTitle,
                     contributorName,
-                    institution,
-                    abstract,
+                    institution: isJournal ? institution : "",
+                    abstract: isJournal ? abstract : "",
+                    keywords: isJournal ? keywords : "",
                     rawHtml,
                 },
                 {
                     headingStyle: project.project_data?.headingStyle || "classic-serif",
                     paragraphPreset: isJournal ? "modern-block" : "fiction-indent",
-                    issueLabel: project.subtitle || "Peer-Reviewed Volume",
+                    issueLabel: isJournal ? project.subtitle || "Peer-Reviewed Volume" : "",
                 }
             );
+
 
             const payload = {
                 project_id: project.id,
@@ -375,15 +390,16 @@ export default function SubmissionPortalPage() {
                             </div>
                         )}
 
+                        {/* Shared Identity Fields */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                                <span>Full Name &amp; Title *</span>
+                                <span>{isJournal ? "Corresponding Author Name *" : "Co-Author Name *"}</span>
                                 <input
                                     required
                                     type="text"
                                     value={contributorName}
                                     onChange={(e) => setContributorName(e.target.value)}
-                                    placeholder="e.g. Dr. Amina Bello"
+                                    placeholder={isJournal ? "e.g. Dr. Amina Bello" : "e.g. Chinedu Okafor"}
                                     className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
                                 />
                             </label>
@@ -395,108 +411,178 @@ export default function SubmissionPortalPage() {
                                     type="email"
                                     value={contributorEmail}
                                     onChange={(e) => setContributorEmail(e.target.value)}
-                                    placeholder="author@university.edu.ng"
+                                    placeholder={isJournal ? "author@university.edu.ng" : "coauthor@email.com"}
                                     className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
                                 />
                             </label>
                         </div>
 
-                        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                            <span>Institution / Department {isJournal ? "*" : "(Optional)"}</span>
-                            <input
-                                required={isJournal}
-                                type="text"
-                                value={institution}
-                                onChange={(e) => setInstitution(e.target.value)}
-                                placeholder="e.g. Department of Biological Sciences, University of Lagos"
-                                className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
-                            />
-                        </label>
+                        {/* JOURNAL-ONLY FIELDS: Institution, Paper Title, Abstract & Keywords */}
+                        {isJournal ? (
+                            <>
+                                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                                    <span>Institution / Department *</span>
+                                    <input
+                                        required
+                                        type="text"
+                                        value={institution}
+                                        onChange={(e) => setInstitution(e.target.value)}
+                                        placeholder="e.g. Department of Biological Sciences, University of Lagos"
+                                        className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                    />
+                                </label>
 
-                        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                            <span>{isJournal ? "Article / Paper Title *" : "Chapter / Section Title *"}</span>
-                            <input
-                                required
-                                type="text"
-                                value={sectionTitle}
-                                onChange={(e) => setSectionTitle(e.target.value)}
-                                placeholder="Enter the exact title to appear in the Table of Contents"
-                                className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
-                            />
-                        </label>
+                                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                                    <span>Research Paper / Article Title *</span>
+                                    <input
+                                        required
+                                        type="text"
+                                        value={sectionTitle}
+                                        onChange={(e) => setSectionTitle(e.target.value)}
+                                        placeholder="Enter the full academic paper title"
+                                        className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                    />
+                                </label>
 
-                        {isJournal && (
-                            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                                <span>Abstract *</span>
-                                <textarea
-                                    required
-                                    rows={4}
-                                    value={abstract}
-                                    onChange={(e) => setAbstract(e.target.value)}
-                                    placeholder="Paste your 150–250 word structured abstract..."
-                                    className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
-                                />
-                            </label>
+                                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                                    <span>Structured Abstract *</span>
+                                    <textarea
+                                        required
+                                        rows={4}
+                                        value={abstract}
+                                        onChange={(e) => setAbstract(e.target.value)}
+                                        placeholder="Paste your 150–250 word abstract..."
+                                        className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                    />
+                                </label>
+
+                                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                                    <span>Keywords (Comma-separated)</span>
+                                    <input
+                                        type="text"
+                                        value={keywords}
+                                        onChange={(e) => setKeywords(e.target.value)}
+                                        placeholder="e.g. Biodiversity, Coastal Ecology, West Africa"
+                                        className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                    />
+                                </label>
+                            </>
+                        ) : (
+                            /* CO-AUTHOR BOOK FIELDS: Chapter Title & Optional Author Note */
+                            <>
+                                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                                    <span>Chapter / Section Title *</span>
+                                    <input
+                                        required
+                                        type="text"
+                                        value={sectionTitle}
+                                        onChange={(e) => setSectionTitle(e.target.value)}
+                                        placeholder="e.g. Chapter 4: The Turning Point"
+                                        className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                    />
+                                </label>
+
+                                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                                    <span>Co-Author Short Bio / Contributor Note (Optional)</span>
+                                    <input
+                                        type="text"
+                                        value={contributorBio}
+                                        onChange={(e) => setContributorBio(e.target.value)}
+                                        placeholder="e.g. Contributed Chapters 4 & 5 • Lagos, Nigeria"
+                                        className="border border-slate-200 rounded-lg p-2.5 text-sm font-normal text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                    />
+                                </label>
+                            </>
                         )}
 
-                        <div className="flex flex-col gap-1.5">
-							<span className="text-xs font-semibold text-slate-700">
-								Upload Manuscript File (.DOCX, .PDF, .EPUB, .TXT) *
-							</span>
-                            <label className="border-2 border-dashed border-slate-300 hover:border-[#0a3d62] rounded-xl p-5 text-center cursor-pointer transition bg-slate-50/70">
-                                <input
-                                    type="file"
-                                    accept=".doc,.docx,.pdf,.epub,.txt,.md"
-                                    onChange={handleFileChange}
-                                    className="hidden"
-                                />
-                                {isParsingFile ? (
-                                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#0a3d62]">
-                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                        <span>Extracting text, headings &amp; figures...</span>
-                                    </div>
-                                ) : uploadedFileName ? (
-                                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-emerald-700">
-                                        <FileText className="w-4 h-4" />
-                                        <span>
-											{uploadedFileName} ({wordCount.toLocaleString()} words parsed)
-										</span>
-                                    </div>
-                                ) : (
-                                    <div className="flex flex-col items-center gap-1 text-xs text-slate-600">
-                                        <Upload className="w-5 h-5 text-[#0a3d62]" />
-                                        <span className="font-semibold">Click to select your manuscript file</span>
-                                        <span className="text-[11px] text-slate-400">
-											All figures, tables, and headings are preserved automatically
-										</span>
-                                    </div>
-                                )}
-                            </label>
-                        </div>
+                        {/* Co-Authors can either Upload a File OR Write/Edit Directly in the Browser */}
+                        {!isJournal && (
+                            <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+                                <button
+                                    type="button"
+                                    onClick={() => setEntryMode("upload")}
+                                    className={`flex-1 py-1.5 rounded-md transition ${
+                                        entryMode === "upload"
+                                            ? "bg-white text-[#0a3d62] shadow-2xs"
+                                            : "text-slate-600 hover:text-slate-900"
+                                    }`}
+                                >
+                                    Upload Chapter File (.DOCX / .PDF)
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setEntryMode("write")}
+                                    className={`flex-1 py-1.5 rounded-md transition ${
+                                        entryMode === "write"
+                                            ? "bg-white text-[#0a3d62] shadow-2xs"
+                                            : "text-slate-600 hover:text-slate-900"
+                                    }`}
+                                >
+                                    Write / Edit Chapter Online
+                                </button>
+                            </div>
+                        )}
 
-                        {requiresFee && (
-                            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col gap-2">
-                                <div className="flex items-center justify-between text-xs font-bold text-amber-900">
-									<span className="inline-flex items-center gap-1.5">
-										<CreditCard className="w-4 h-4 text-amber-600" />
-										Journal Submission &amp; Review Fee
-									</span>
-                                    <span>
-										{project.submission_fee_currency}{" "}
-                                        {Number(project.submission_fee_amount).toLocaleString()}
+                        {isJournal || entryMode === "upload" ? (
+                            <div className="flex flex-col gap-1.5">
+								<span className="text-xs font-semibold text-slate-700">
+									{isJournal
+                                        ? "Upload Research Paper (.DOCX, .PDF, .EPUB, .TXT) *"
+                                        : "Upload Chapter Draft (.DOCX, .PDF, .EPUB, .TXT) *"}
+								</span>
+                                <label className="border-2 border-dashed border-slate-300 hover:border-[#0a3d62] rounded-xl p-5 text-center cursor-pointer transition bg-slate-50/70">
+                                    <input
+                                        type="file"
+                                        accept=".doc,.docx,.pdf,.epub,.txt,.md"
+                                        onChange={handleFileChange}
+                                        className="hidden"
+                                    />
+                                    {isParsingFile ? (
+                                        <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#0a3d62]">
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                            <span>Extracting text, headings &amp; figures...</span>
+                                        </div>
+                                    ) : uploadedFileName ? (
+                                        <div className="flex items-center justify-center gap-2 text-xs font-semibold text-emerald-700">
+                                            <FileText className="w-4 h-4" />
+                                            <span>
+												{uploadedFileName} ({wordCount.toLocaleString()} words parsed)
+											</span>
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-col items-center gap-1 text-xs text-slate-600">
+                                            <Upload className="w-5 h-5 text-[#0a3d62]" />
+                                            <span className="font-semibold">Click to select your file</span>
+                                            <span className="text-[11px] text-slate-400">
+												All figures, tables, and headings are preserved automatically
+											</span>
+                                        </div>
+                                    )}
+                                </label>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-1.5">
+                                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                                    <span>Write or Edit Your Chapter Draft *</span>
+                                    <span className="text-[11px] font-normal text-slate-500">
+										{wordCount.toLocaleString()} words
 									</span>
                                 </div>
-                                <p className="text-[11px] text-amber-800 leading-relaxed">
-                                    Complete your processing fee payment and paste your transaction reference below so
-                                    the Chief Editor can verify and merge your paper upon approval.
-                                </p>
-                                <input
-                                    required
-                                    type="text"
-                                    value={paymentRef}
-                                    onChange={(e) => setPaymentRef(e.target.value)}
-                                    placeholder="Enter Paystack / Flutterwave / Bank Reference ID"
-                                    className="bg-white border border-amber-300 rounded-lg p-2 text-xs text-slate-900 focus:border-[#0a3d62] focus:outline-none"
+                                <div
+                                    ref={onlineEditorRef}
+                                    contentEditable
+                                    suppressContentEditableWarning
+                                    onInput={(e) => {
+                                        const html = e.currentTarget.innerHTML;
+                                        setRawHtml(html);
+                                        const words = (e.currentTarget.textContent || "")
+                                            .trim()
+                                            .split(/\s+/)
+                                            .filter(Boolean).length;
+                                        setWordCount(words);
+                                    }}
+                                    dangerouslySetInnerHTML={{ __html: rawHtml }}
+                                    className="min-h-[260px] max-h-[460px] overflow-y-auto border border-slate-300 rounded-xl p-4 font-serif text-sm text-slate-900 leading-relaxed focus:border-[#0a3d62] focus:outline-none bg-white"
                                 />
                             </div>
                         )}

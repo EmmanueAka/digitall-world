@@ -20,7 +20,7 @@ import AIEditPanel from "./inspector/AIEditPanel";
 import TypographyPanel from "./inspector/TypographyPanel";
 import CoverStudioPanel from "./inspector/CoverStudioPanel";
 import {ChapterEditorialInsights} from "@/components/studio/hooks/useBookProject";
-import SubmissionsPanel from "@/components/studio/inspector/SubmissionPanel";
+import SubmissionsPanel, {StashedSubmission} from "@/components/studio/inspector/SubmissionPanel";
 
 interface StudioInspectorProps {
 	activeTab: InspectorTab;
@@ -75,6 +75,7 @@ interface StudioInspectorProps {
 
 	projectId: string;
 	onUpdateChapter: (id: string, updates: Partial<Chapter>) => void;
+	onMergeSubmissionChapter?: (sub: StashedSubmission) => void;
 
 }
 
@@ -96,6 +97,7 @@ export default function StudioInspector({
 	                                        bindingType,
 	                                        onBindingTypeChange,
 	                                        headingStyle,
+											onMergeSubmissionChapter,
 	                                        onHeadingStyleChange,
 											onBeautifyFrontMatter,
 											onInsertFrontMatter,
@@ -234,6 +236,9 @@ export default function StudioInspector({
 					projectId={projectId}
 					bookTitle={bookTitle}
 					activeChapterContent={chapters[0]?.content || ""}
+					onMergeSubmissionChapter={(sub) => {
+						onMergeSubmissionChapter?.(sub)
+					}}
 					onMergeHtml={(nextMasterHtml) => {
 						const targetChapter = chapters[0];
 						if (targetChapter) {

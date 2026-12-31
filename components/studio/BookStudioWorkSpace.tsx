@@ -309,6 +309,10 @@ export default function BookStudioWorkspace({ projectId }: BookStudioWorkspacePr
 						onUpdateChapter={studio.handleUpdateChapter}
 						activeTab={studio.inspectorTab}
 						editorialInsights={studio.editorialInsights}
+						onMergeSubmissionChapter={(sub) => {
+							studio.handleMergeSubmissionChapter(sub);
+							setMobilePanel("editor");
+						}}
 						onSelectTab={(tab) => {
 							studio.setInspectorTab(tab);
 							setIsDesktopInspectorOpen(true);

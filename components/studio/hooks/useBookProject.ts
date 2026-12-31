@@ -257,130 +257,80 @@ export function useBookProject(projectId: string) {
 	}, []);
 
 
-	const handleGenerateTOC = () => {
-		const targetChapter = activeChapter;
-		if (!targetChapter) return;
-
-		const cleanedHtml = targetChapter.content.replace(
-			/<section data-toc-block="true"[\s\S]*?<\/section>(?:<div data-page-break="true"><\/div>)?/gi,
-			""
-		);
-
-		const parser = new DOMParser();
-		const doc = parser.parseFromString(`<div>${cleanedHtml}</div>`, "text/html");
-		const root = doc.body.firstElementChild;
-		if (!root) return;
-
-		const elements = Array.from(root.children) as HTMLElement[];
-
-		// 1. Count front-matter pages so TOC sits right after them & chapter page numbers are exact
-		let frontMatterPageCount = 0;
-		let insertAfterNode: Element | null = null;
-
-		for (const el of elements) {
-			if (el.dataset?.frontMatter === "true") {
-				frontMatterPageCount += 1;
-				insertAfterNode = el;
-				if (
-					el.nextElementSibling &&
-					(el.nextElementSibling as HTMLElement).dataset?.pageBreak === "true"
-				) {
-					insertAfterNode = el.nextElementSibling;
-				}
-			}
-		}
+	const handleGenerateTOC = (overrideChapters?: Chapter[]) => {
+		const chapterList = overrideChapters && overrideChapters.length > 0 ? overrideChapters : chapters;
+		const leadChapter = chapterList[0];
+		if (!leadChapter) return;
 
 		const tocRows: string[] = [];
-		// TOC occupies 1 page immediately after front matter; main chapters begin on the next page
-		let currentPage = frontMatterPageCount + 2;
-		let wordsOnPage = 0;
-		let passedFrontMatter = frontMatterPageCount === 0;
+		let runningPage = 2; // Page 1 is TOC; chapters begin on Page 2
 
-		for (const el of elements) {
-			if (el.dataset?.frontMatter === "true") {
-				passedFrontMatter = false;
-				continue;
-			}
-			if (el.dataset?.pageBreak === "true") {
-				passedFrontMatter = true;
-				continue;
-			}
+		for (let cIdx = 0; cIdx < chapterList.length; cIdx++) {
+			const chap = chapterList[cIdx];
+			const cleanedHtml = (chap.content || "").replace(
+				/<section data-toc-block="true"[\s\S]*?<\/section>(?:<div data-page-break="true"><\/div>)?/gi,
+				""
+			);
 
-			const tag = el.tagName;
-			const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-			if (!text) continue;
+			const parser = new DOMParser();
+			const doc = parser.parseFromString(`<div>${cleanedHtml}</div>`, "text/html");
+			const root = doc.body.firstElementChild;
+			if (!root) continue;
 
-			const isChapterHeading =
-				tag === "H1" ||
-				el.dataset?.chapterHeading === "true" ||
-				CHAPTER_PATTERN.test(text);
+			const wordsInChap = (root.textContent || "").trim().split(/\s+/).filter(Boolean).length;
+			const contributorAttr = root
+				.querySelector("[data-contributor-name]")
+				?.getAttribute("data-contributor-name")
+				?.trim();
 
-			if (isChapterHeading) passedFrontMatter = true;
-			if (!passedFrontMatter) continue;
-
-			if (isChapterHeading){
-				if (wordsOnPage > 0){
-					currentPage += 1;
-					wordsOnPage = 0
-				}
-				const contributorName = el.getAttribute("data-contributor")?.trim();
-				const tocLabel = contributorName
-					? `${text} <span style="font-weight:400;font-style:italic;color:#475569;">— ${contributorName}</span>`
-					: text;
-
+			// Add the Chapter / Journal Paper Pane itself to the TOC
+			if (chap.title) {
+				const byline = contributorAttr
+					? ` <span style="font-weight:400;font-style:italic;color:#475569;">— ${contributorAttr}</span>`
+					: "";
 				tocRows.push(
-					`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${tocLabel}</span><span style="shrink:0;">${currentPage}</span></div>`
+					`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${chap.title}${byline}</span><span style="flex-shrink:0;">${runningPage}</span></div>`
 				);
 			}
 
-			const isSubHeading =
-				!isChapterHeading &&
-				(tag === "H2" || tag === "H3") &&
-				text.length <= 120;
+			// Also include any internal H1 / H2 / H3 subheadings inside that chapter
+			let wordsOnPage = 0;
+			let localPage = runningPage;
+			for (const el of Array.from(root.querySelectorAll("h1, h2, h3"))) {
+				const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+				if (!text || text.toLowerCase() === chap.title.toLowerCase()) continue;
 
-			if (isChapterHeading) {
-				if (wordsOnPage > 0) {
-					currentPage += 1;
-					wordsOnPage = 0;
-				}
-				tocRows.push(
-					`<div style="display:flex;justify-content:space-between;font-weight:700;border-bottom:1px dotted #cbd5e1;padding:6px 0 3px;"><span>${text}</span><span>${currentPage}</span></div>`
-				);
-			} else if (isSubHeading) {
+				const tag = el.tagName;
 				const indentPx = tag === "H3" ? 28 : 14;
 				const fontSize = tag === "H3" ? "12px" : "13px";
 				tocRows.push(
-					`<div style="display:flex;justify-content:space-between;padding:2px 0 2px ${indentPx}px;font-size:${fontSize};color:#475569;"><span>${text}</span><span>${currentPage}</span></div>`
+					`<div style="display:flex;justify-content:space-between;padding:2px 0 2px ${indentPx}px;font-size:${fontSize};color:#475569;"><span>${text}</span><span>${localPage}</span></div>`
 				);
+
+				wordsOnPage += text.split(/\s+/).filter(Boolean).length;
+				if (wordsOnPage >= 250) {
+					localPage += Math.floor(wordsOnPage / 250);
+					wordsOnPage %= 250;
+				}
 			}
 
-			const words = text.split(/\s+/).filter(Boolean).length;
-			wordsOnPage += words;
-			if (wordsOnPage >= 250) {
-				currentPage += Math.floor(wordsOnPage / 250);
-				wordsOnPage = wordsOnPage % 250;
-			}
+			runningPage += Math.max(1, Math.ceil(wordsInChap / 250));
 		}
 
-		const tocEl = doc.createElement("section");
-		tocEl.setAttribute("data-toc-block", "true");
-		tocEl.style.cssText = "margin-bottom:16px;";
-		tocEl.innerHTML = `<h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;font-weight:700;">Table of Contents</h2>${tocRows.join("")}`;
+		const leadCleaned = (leadChapter.content || "").replace(
+			/<section data-toc-block="true"[\s\S]*?<\/section>(?:<div data-page-break="true"><\/div>)?/gi,
+			""
+		);
+		const tocBlock = `<section data-toc-block="true" style="margin-bottom:16px;"><h2 style="margin-bottom:12px;letter-spacing:0.08em;text-transform:uppercase;font-size:14px;font-weight:700;">Table of Contents</h2>${tocRows.join("")}</section><div data-page-break="true"></div>`;
 
-		const tocBreak = doc.createElement("div");
-		tocBreak.setAttribute("data-page-break", "true");
+		const updatedChapters = chapterList.map((ch, idx) =>
+			idx === 0 ? { ...ch, content: `${tocBlock}${leadCleaned}` } : ch
+		);
 
-		if (insertAfterNode && insertAfterNode.parentNode) {
-			insertAfterNode.after(tocEl, tocBreak);
-		} else {
-			root.prepend(tocEl, tocBreak);
-		}
-
-		handleUpdateChapter(targetChapter.id, {
-			content: root.innerHTML,
-		});
+		setChapters(updatedChapters);
 		setWorkspaceMode("edit");
 	};
+
 
 
 	useEffect(() => {
@@ -629,6 +579,66 @@ export function useBookProject(projectId: string) {
 		setActiveChapterId(newChap.id);
 		setWorkspaceMode("edit");
 	};
+	const handleMergeSubmissionChapter = (sub: {
+		id: string;
+		section_title: string;
+		contributor_name: string;
+		institution?: string | null;
+		aligned_html: string;
+		submission_type: "co-author-branch" | "journal-paper";
+	}) => {
+		const chapterId = `sub-${sub.id}`;
+		const subtitleText =
+			sub.submission_type === "journal-paper"
+				? `By ${sub.contributor_name}${sub.institution ? ` • ${sub.institution}` : ""}`
+				: `Co-Author: ${sub.contributor_name}`;
+
+		// Strip leading page-break div since each Chapter pane starts on its own page automatically
+		const cleanChapterHtml = sub.aligned_html.replace(
+			/^<div data-page-break="true"><\/div>/i,
+			""
+		);
+
+		let nextChapters: Chapter[] = [];
+		setChapters((prev) => {
+			const existingIdx = prev.findIndex((c) => c.id === chapterId);
+			if (existingIdx !== -1) {
+				// Update existing author pane in-place without affecting any other author's chapter
+				nextChapters = prev.map((c, idx) =>
+					idx === existingIdx
+						? {
+							...c,
+							title: sub.section_title,
+							subtitle: subtitleText,
+							content: cleanChapterHtml,
+						}
+						: c
+				);
+			} else {
+				// Append as the next chapter pane in the book
+				const newChapter: Chapter = {
+					id: chapterId,
+					title: sub.section_title,
+					subtitle: subtitleText,
+					pageStart: estimatedPages + 1,
+					content: cleanChapterHtml,
+				};
+				nextChapters = [...prev, newChapter];
+			}
+			return nextChapters;
+		});
+
+		// Automatically switch the editor screen to this newly merged/updated chapter pane
+		setActiveChapterId(chapterId);
+		setWorkspaceMode("edit");
+
+		// Rebuild TOC across all chapters using the fresh list
+		setTimeout(() => {
+			handleGenerateTOC(nextChapters);
+		}, 50);
+	};
+
+
 
 
 	const handleAcceptSuggestion = (suggestion: AISuggestion) => {
@@ -1061,6 +1071,7 @@ export function useBookProject(projectId: string) {
 		retailPrice,
 		setRetailPrice,
 		isPublishModalOpen,
+		handleMergeSubmissionChapter,
 		setIsPublishModalOpen,
 		editorialInsights,
 		isPublishedToStore,
